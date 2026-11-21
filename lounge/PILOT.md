@@ -31,6 +31,20 @@ node server/local-lounge.cjs
 
 코드 배포 경로와 DB 볼륨을 분리하세요. 빌드 산출물(`scripts/package-pilot.cjs`)에는 SQLite·pem·키가 들어가지 않습니다. 루트 `network.js`는 포함 목록에 있어야 하며, 후보 검증 시 `node scripts/verify-packaged-practice.cjs`로 패키지에서 혼자 연습하기 → 첫 패 내기까지 확인합니다.
 
+### 패키징 모드
+
+```bat
+rem 개발 산출물 — candidate 는 항상 dev-build
+node scripts/package-pilot.cjs --out C:\temp\bbang-dev-pkg
+
+rem 배포 산출물 — 커밋에 고정된 깨끗한 Git 작업 사본에서만
+git worktree add C:\temp\bbang-rel <40-hex-sha>
+cd /d C:\temp\bbang-rel
+node scripts/package-pilot.cjs --release --commit <40-hex-sha> --out C:\temp\bbang-rel-pkg
+```
+
+배포 모드는 패키저·`deploy-files.json`·포함 파일이 해당 커밋과 다르거나 Git을 확인할 수 없으면 산출물 작성 전에 실패합니다. `PILOT-BUILD.json`의 `candidate`는 확인된 전체 커밋 SHA만 허용합니다.
+
 ### 리버스 프록시
 
 - 서버 포트는 루프백/내부망만.
@@ -70,7 +84,7 @@ node server/backup.cjs verify --db D:\bbang-backup\lounge-YYYYMMDD.sqlite
 3. 기존 세션은 무효 → 재로그인  
 4. 같은 판·좌석 이어가기 확인  
 
-후보 식별: `PILOT-BUILD.json`의 `built` 시각 + git 커밋 SHA(배포 시 기록).
+후보 식별: 배포 패키지의 `PILOT-BUILD.json` `candidate`(전체 커밋 SHA). 개발 패키지는 `dev-build`.
 
 ## 비밀번호
 

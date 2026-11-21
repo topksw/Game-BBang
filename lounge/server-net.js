@@ -5,6 +5,8 @@ const VERSION = '1.0.0-beta.5.1',
   RULESET = 'bbang-basic-1';
 const APP_SCOPE = 'lounge';
 const STORE_PREFIX = 'bbang-lounge-';
+const DIAG_EVENT_LIMIT = 12;
+const DIAG_EVENT_KEY = STORE_PREFIX + 'diag-events';
 let mode = null,
   st = null,
   view = null,
@@ -16,7 +18,12 @@ let mode = null,
   roomMeta = null,
   requestSeq = 0,
   eventSource = null,
-  lastError = '';
+  lastError = '',
+  candidateId = 'dev-build',
+  connectionEvents = [],
+  lastConnectionEvent = null,
+  disconnectOpen = false,
+  roomDiagKey = null;
 
 const $ = (id) => document.getElementById(id);
 function stored(key, fallback = null) {
@@ -57,12 +64,95 @@ async function api(path, options = {}) {
   return { res, body };
 }
 
+function roleOf() {
+  if (mode === 'host') return 'host';
+  if (mode === 'guest') return 'guest';
+  return null;
+}
+
+function loadDiagEvents(roomId) {
+  roomDiagKey = roomId || null;
+  const saved = stored(DIAG_EVENT_KEY, null);
+  if (saved && saved.roomKey === roomId && Array.isArray(saved.events)) {
+    connectionEvents = saved.events.slice(-DIAG_EVENT_LIMIT);
+    lastConnectionEvent = connectionEvents[connectionEvents.length - 1] || null;
+    disconnectOpen = !!saved.disconnectOpen;
+    if (typeof saved.lastError === 'string') lastError = saved.lastError;
+  } else {
+    connectionEvents = [];
+    lastConnectionEvent = null;
+    disconnectOpen = false;
+  }
+}
+
+function saveDiagEvents() {
+  if (!roomDiagKey) return;
+  persist(DIAG_EVENT_KEY, {
+    roomKey: roomDiagKey,
+    events: connectionEvents.slice(-DIAG_EVENT_LIMIT),
+    disconnectOpen,
+    lastError,
+  });
+}
+
+function recordEvent(code, detail = {}) {
+  const ev = {
+    code,
+    at: new Date().toISOString(),
+  };
+  if (detail.round != null) ev.round = detail.round;
+  if (detail.revision != null) ev.revision = detail.revision;
+  if (detail.role) ev.role = detail.role;
+  if (detail.httpStatus != null) ev.httpStatus = detail.httpStatus;
+  connectionEvents.push(ev);
+  if (connectionEvents.length > DIAG_EVENT_LIMIT) {
+    connectionEvents = connectionEvents.slice(-DIAG_EVENT_LIMIT);
+  }
+  lastConnectionEvent = ev;
+  lastError = code;
+  saveDiagEvents();
+  return ev;
+}
+
+function normalizeCandidate(value) {
+  if (value === 'dev-build') return 'dev-build';
+  if (typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)) return value;
+  return 'dev-build';
+}
+
+async function loadCandidate() {
+  try {
+    const res = await fetch(new URL('../PILOT-BUILD.json', location.href).href, { cache: 'no-store' });
+    if (!res.ok) {
+      candidateId = 'dev-build';
+    } else {
+      const body = await res.json();
+      candidateId = normalizeCandidate(typeof body.candidate === 'string' ? body.candidate.trim() : '');
+    }
+  } catch {
+    candidateId = 'dev-build';
+  }
+  if ($('versionLabel')) {
+    $('versionLabel').textContent = VERSION + ' · ' + candidateId.slice(0, 12);
+  }
+}
+
 function applyPayload(payload) {
   if (!payload?.room) return;
   roomMeta = payload.room;
   mode = payload.room.youAreHost ? 'host' : 'guest';
   view = payload.view;
-  connected = !!view;
+  const nowConnected = !!view;
+  if (disconnectOpen && nowConnected) {
+    recordEvent('reconnected', {
+      round: view?.round,
+      revision: view?.revision,
+      role: roleOf(),
+    });
+    disconnectOpen = false;
+    saveDiagEvents();
+  }
+  connected = nowConnected;
   pendingSend = false;
   const waiting = !view;
   // hostWait lives inside #lobby — keep lobby visible until the first deal arrives
@@ -121,28 +211,42 @@ function diagnostics() {
   return {
     app: 'Game BBang Lounge',
     version: VERSION,
+    candidate: candidateId,
     protocol: PROTOCOL,
+    rules: RULESET,
+    saveFormat: SAVE_FORMAT,
+    scope: APP_SCOPE,
+    role: roleOf(),
     mode,
     connected,
     pending: pendingSend,
     phase: view?.phase || null,
     round: view?.round || null,
     revision: view?.revision ?? null,
-    roomId: roomMeta?.id || null,
-    error: lastError,
+    lastConnectionEvent,
+    recentConnectionEvents: connectionEvents.slice(),
+    error: lastError || null,
+    online: navigator.onLine !== false,
+    visibility: document.visibilityState,
   };
 }
 
 async function copyDiagnostics() {
   const text = JSON.stringify(diagnostics(), null, 2);
-  if ($('diagnosticText')) $('diagnosticText').value = text;
+  if ($('diagnosticText')) {
+    $('diagnosticText').value = text;
+    $('diagnosticText').focus();
+    $('diagnosticText').select();
+  }
   if ($('diagnosticDialog')) $('diagnosticDialog').showModal();
+  const hint =
+    '문제가 생기기 직전에 어느 버튼을 눌렀는지 함께 알려 주세요. 손패·초대·계정은 포함하지 않아요.';
   try {
     await navigator.clipboard.writeText(text);
-    if ($('diagnosticStatus'))
-      $('diagnosticStatus').textContent = '복사했어요. 손패·초대 비밀값은 포함하지 않아요.';
+    if ($('diagnosticStatus')) $('diagnosticStatus').textContent = '복사했어요. ' + hint;
   } catch {
-    if ($('diagnosticStatus')) $('diagnosticStatus').textContent = '아래 내용을 직접 복사해줘.';
+    if ($('diagnosticStatus'))
+      $('diagnosticStatus').textContent = '아래 내용을 선택해 직접 복사해줘. ' + hint;
   }
 }
 
@@ -169,6 +273,11 @@ function leaveGame() {
 function saveHost() {}
 
 function reconnectNow() {
+  recordEvent('reconnect-attempt', {
+    round: view?.round,
+    revision: view?.revision,
+    role: roleOf(),
+  });
   bootRoom();
 }
 
@@ -192,7 +301,12 @@ async function act(a) {
     return;
   }
   if (body?.error === 'persist-failed') {
-    lastError = 'persist-failed';
+    recordEvent('persist-failed', {
+      round: view?.round,
+      revision: view?.revision,
+      role: roleOf(),
+      httpStatus: res.status,
+    });
     if ($('conn')) $('conn').textContent = '저장 실패 · 다시 시도';
     notice('저장에 실패했어요. 판은 이전 확정 상태예요. 다시 눌러줘.');
     if (body.view) {
@@ -203,7 +317,12 @@ async function act(a) {
     return;
   }
   if (!res.ok && !body?.view) {
-    lastError = body?.error || 'act-failed';
+    recordEvent('act-failed', {
+      round: view?.round,
+      revision: view?.revision,
+      role: roleOf(),
+      httpStatus: res.status,
+    });
     notice('수를 반영하지 못했어요. 다시 연결해줘.');
     reconnectNow();
     return;
@@ -216,6 +335,11 @@ async function act(a) {
 }
 
 function markNeedsLogin(roomId) {
+  recordEvent('auth-required', {
+    round: view?.round,
+    revision: view?.revision,
+    role: roleOf(),
+  });
   connected = false;
   pendingSend = false;
   if (eventSource) {
@@ -243,6 +367,14 @@ function openEvents(roomId) {
   eventSource.onerror = async () => {
     connected = false;
     pendingSend = false;
+    if (!disconnectOpen) {
+      disconnectOpen = true;
+      recordEvent('sse-disconnected', {
+        round: view?.round,
+        revision: view?.revision,
+        role: roleOf(),
+      });
+    }
     if ($('conn')) $('conn').textContent = '연결 끊김 · 확인 중';
     if (authChecks > 2) return;
     authChecks++;
@@ -253,9 +385,19 @@ function openEvents(roomId) {
         return;
       }
       if ($('conn')) $('conn').textContent = '연결 끊김 · 복구 중';
+      recordEvent('reconnect-attempt', {
+        round: view?.round,
+        revision: view?.revision,
+        role: roleOf(),
+      });
       bootRoom();
     } catch {
       if ($('conn')) $('conn').textContent = '연결 끊김 · 복구 중';
+      recordEvent('reconnect-attempt', {
+        round: view?.round,
+        revision: view?.revision,
+        role: roleOf(),
+      });
     }
   };
 }
@@ -266,6 +408,8 @@ async function bootRoom() {
     notice('방 주소가 올바르지 않아요.');
     return;
   }
+  await loadCandidate();
+  loadDiagEvents(roomId);
   const me = await api('/auth/me');
   if (!me.res.ok) {
     markNeedsLogin(roomId);
@@ -288,6 +432,7 @@ async function bootRoom() {
     pendingSend = false;
     if ($('conn')) $('conn').textContent = '방을 열지 못함';
     notice('방을 열지 못했어요.');
+    recordEvent('act-failed', { role: roleOf(), httpStatus: res.status });
     return;
   }
   applyPayload(body);
@@ -300,4 +445,38 @@ async function bootRoom() {
 document.addEventListener('DOMContentLoaded', bootRoom);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && roomMeta) bootRoom();
+});
+
+function dropConnectionForDiag() {
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  connected = false;
+  pendingSend = false;
+  if (!disconnectOpen) {
+    disconnectOpen = true;
+    recordEvent('sse-disconnected', {
+      round: view?.round,
+      revision: view?.revision,
+      role: roleOf(),
+    });
+  }
+  if ($('conn')) $('conn').textContent = '연결 끊김 · 확인 중';
+}
+
+// Classic script `let` is not on window; expose getters for UI/tests.
+Object.defineProperty(window, 'loungeNet', {
+  configurable: true,
+  get() {
+    return {
+      connected,
+      pendingSend,
+      diagnostics,
+      copyDiagnostics,
+      reconnectNow,
+      recordEvent,
+      dropConnectionForDiag,
+    };
+  },
 });

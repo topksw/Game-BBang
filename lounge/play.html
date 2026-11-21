@@ -56,7 +56,7 @@
   <details id="gameHelp"><summary>게임 방법과 점수</summary><p>서버가 판을 확정해요. 자기 손패와 공개 상태만 받아요.</p></details>
 </div>
 <dialog id="cardDetailDialog" aria-labelledby="cardDetailTitle"><h2 id="cardDetailTitle">패 자세히 보기</h2><p id="detailUpdate" class="muted" role="status"></p><div id="cardDetailContents"></div><button class="btn" onclick="$('cardDetailDialog').close()">닫기</button></dialog>
-<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">오류 진단</h2><p id="diagnosticStatus"></p><textarea id="diagnosticText" readonly aria-label="개인정보를 제외한 오류 진단"></textarea><button class="btn" onclick="$('diagnosticDialog').close()">닫기</button></dialog>
+<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle"><h2 id="diagnosticTitle">오류 진단</h2><p id="diagnosticStatus"></p><p id="diagnosticHint" class="muted">문제가 생기기 직전에 어느 버튼을 눌렀는지 함께 알려 주세요.</p><textarea id="diagnosticText" readonly aria-label="개인정보를 제외한 오류 진단"></textarea><button class="btn" onclick="$('diagnosticDialog').close()">닫기</button></dialog>
 <dialog id="captureDialog" aria-labelledby="captureTitle"><h2 id="captureTitle">획득 패 자세히</h2><div id="captureContents"></div><button class="btn" onclick="$('captureDialog').close()">닫기</button></dialog>
 <dialog id="exitConfirm" aria-labelledby="exitTitle"><h2 id="exitTitle">대기실로 나갈까?</h2><p id="exitMessage"></p><div class="row"><button type="button" class="btn2" onclick="$('exitConfirm').close()">계속 게임</button><button type="button" class="btn" onclick="leaveGame()">나가기</button></div></dialog>
 <div id="modal" role="dialog" aria-modal="true" aria-label="선택 및 판 결과"><div class="box" id="mbox"></div></div>

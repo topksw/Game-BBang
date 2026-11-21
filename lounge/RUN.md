@@ -56,7 +56,7 @@ node server/admin-invite.cjs cancel <inviteId>
 
 ### 비공개 시험판 (요약)
 
-상세·백업·프록시는 `lounge/PILOT.md`. 패키징: `node scripts/package-pilot.cjs --out <dir>`.
+상세·백업·프록시는 `lounge/PILOT.md`. 개발 패키징: `node scripts/package-pilot.cjs --out <dir>` (`candidate=dev-build`). 배포 패키징은 고정 커밋 작업 사본에서 `--release --commit <sha>`.
 
 ### HTTPS 두 세션 시험 예
 
@@ -71,6 +71,9 @@ node scripts/verify-lounge-persist.cjs
 node scripts/verify-lounge-auth.cjs
 node scripts/verify-lounge-pilot.cjs
 node scripts/verify-packaged-practice.cjs
+node scripts/verify-lounge-diagnostics.cjs
+node scripts/verify-package-candidate.cjs
+node scripts/verify-release-assets.cjs
 node scripts/check-bad-schema.cjs
 node test-runner.cjs
 ```
