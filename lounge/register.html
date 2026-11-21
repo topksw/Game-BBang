@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>빵빵즈 오락실 · 계정 등록</title><link rel="stylesheet" href="lounge.css"></head><body>
+<header><div class="brand"><span class="pad" aria-hidden="true">✚<i>••</i></span> 빵빵즈 오락실</div><a href="./">대기실</a></header>
+<main>
+<p id="regStatus" class="note" role="status">등록 초대를 확인하는 중…</p>
+<section class="room-board" id="regPanel" hidden>
+<h2>계정 등록</h2>
+<p class="note">초대받은 분만 등록할 수 있어요. 이메일·전화번호는 받지 않아요.</p>
+<form id="regForm">
+<label for="username">계정 이름</label>
+<input id="username" required minlength="3" maxlength="32" autocomplete="username" pattern="[A-Za-z0-9._\-]+">
+<label for="password">비밀번호 (8자 이상)</label>
+<input id="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
+<label for="nickname">표시 닉네임</label>
+<input id="nickname" required maxlength="8" autocomplete="nickname">
+<div class="actions"><button>등록하기</button><a class="btn-link" href="./">취소</a></div>
+</form>
+</section>
+<p id="regHelp" class="note" hidden></p>
+</main>
+<script>
+(async function(){
+  const status=document.querySelector('#regStatus');
+  const panel=document.querySelector('#regPanel');
+  const help=document.querySelector('#regHelp');
+  const token=new URLSearchParams(location.search).get('reg');
+  const api=(p,o={})=>fetch(new URL('../api'+p,location.href),{credentials:'same-origin',headers:{'Content-Type':'application/json',...(o.headers||{})},...o}).then(async r=>({res:r,body:await r.json().catch(()=>null)}));
+  const mode=await api('/auth/mode');
+  if(!mode.body||mode.body.mode!=='invite'){
+    status.textContent='이 서버는 초대 등록 모드가 아니에요.';
+    return;
+  }
+  if(!token||!/^[a-f0-9]{48}$/.test(token)){
+    status.textContent='등록 초대 링크가 올바르지 않아요.';
+    help.hidden=false;help.textContent='발급자에게 새 링크를 받아 주세요. 이미 등록했다면 대기실에서 로그인하세요.';
+    return;
+  }
+  const peek=await api('/reg-invites/'+token);
+  if(!peek.res.ok){
+    status.textContent='이 등록 초대는 쓸 수 없어요.';
+    help.hidden=false;
+    help.innerHTML=(peek.body&&peek.body.hint?peek.body.hint:'발급자에게 새 링크를 받아 주세요.')+' <a href="./">로그인하러 가기</a>';
+    return;
+  }
+  status.textContent='초대가 확인됐어요. 계정 이름·비밀번호·닉네임을 정해 주세요.';
+  panel.hidden=false;
+  document.querySelector('#regForm').onsubmit=async e=>{
+    e.preventDefault();
+    const username=document.querySelector('#username').value.trim();
+    const password=document.querySelector('#password').value;
+    const nickname=document.querySelector('#nickname').value.trim();
+    const {res,body}=await api('/reg-invites/'+token+'/register',{method:'POST',body:JSON.stringify({username,password,nickname})});
+    if(!res.ok){
+      status.textContent=body&&body.hint?body.hint:'등록에 실패했어요.';
+      status.dataset.kind='error';
+      if(body&&body.canLogin) help.hidden=false,help.innerHTML='<a href="./">로그인하러 가기</a>';
+      return;
+    }
+    status.textContent=body.nickname+'님, 등록했어요. 대기실로 이동해요.';
+    location.assign('./');
+  };
+})();
+</script>
+</body></html>

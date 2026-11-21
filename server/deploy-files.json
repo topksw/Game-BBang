@@ -1,0 +1,43 @@
+{
+  "description": "비공개 시험판 Node 단일 출처 배포 파일 목록. DB·인증서·비밀은 제외.",
+  "runtime": "node24",
+  "include": [
+    "server/local-lounge.cjs",
+    "server/store.cjs",
+    "server/auth.cjs",
+    "server/engine-loader.cjs",
+    "server/admin-invite.cjs",
+    "server/backup.cjs",
+    "server/deploy-files.json",
+    "engine.js",
+    "network.js",
+    "artwork.js",
+    "ui.js",
+    "style.css",
+    "icon.svg",
+    "icon-192.png",
+    "index.html",
+    "peerjs.min.js",
+    "PEERJS-LICENSE.txt",
+    "lounge/index.html",
+    "lounge/play.html",
+    "lounge/register.html",
+    "lounge/lounge.css",
+    "lounge/lounge-app.js",
+    "lounge/server-net.js",
+    "lounge/RUN.md",
+    "lounge/PILOT.md",
+    "lounge/assets/**"
+  ],
+  "exclude": [
+    ".data/**",
+    "**/*.sqlite",
+    "**/*.sqlite-*",
+    "**/*.pem",
+    "**/*.key",
+    "node_modules/**",
+    "test-results/**",
+    "scripts/**",
+    ".git/**"
+  ]
+}

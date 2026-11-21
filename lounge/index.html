@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>빵빵즈 오락실 · 게임 대기실</title><link rel="stylesheet" href="lounge.css"></head><body>
+<header><div class="brand"><span class="pad" aria-hidden="true">✚<i>••</i></span> 빵빵즈 오락실</div><button id="profile" type="button">로그인</button></header>
+<main>
+<p id="apiBanner" class="note" hidden></p>
+<p id="loungeStatus" class="note" role="status"></p>
+<section class="club" aria-labelledby="lounge"><div class="cloud c1"></div><div class="cloud c2"></div>
+<h1 id="lounge"><span>빵빵즈</span> <em>대기실</em></h1>
+<div class="friends">
+<figure><img alt="" src="assets/characters/keung.png"><figcaption>킁킁이</figcaption></figure>
+<figure><img alt="" src="assets/characters/gangtu.png"><figcaption>강투</figcaption></figure>
+<figure><img alt="" src="assets/characters/yeongtu.png"><figcaption>영투</figcaption></figure>
+<figure><img alt="" src="assets/characters/nyangi.png"><figcaption>냥이</figcaption></figure>
+<figure><img alt="" src="assets/characters/pogeun.png"><figcaption>포근이</figcaption></figure>
+</div></section>
+<article class="game"><div class="cards" aria-hidden="true"><img src="assets/hwatu-v07/cards/01_01.png" alt=""><img src="assets/hwatu-v07/cards/03_01.png" alt=""></div><div class="description"><span class="meta">카드 게임 · 2인</span><h2>빵빵즈 맞고</h2><p>친구를 초대하거나 컴퓨터와 연습해요.</p></div>
+<div class="actions-inline">
+<button type="button" id="play">친구 초대 방 <b aria-hidden="true">▶</b></button>
+<a id="practice" href="../index.html">혼자 연습하기</a>
+</div></article>
+<p class="note">닉네임은 표시용이에요. 이용자 식별은 로그인 계정으로 해요. 로그인 전 초대를 열면 인증 뒤 같은 초대로 돌아와요.</p>
+<p id="regHint" class="note" hidden>계정이 없으면 운영자가 준 <b>계정 등록 초대</b>로 등록한 뒤, 맞고 초대 링크를 다시 열어 주세요.</p>
+<p><a id="myRoom" class="note" hidden href="#">내 방으로 돌아가기</a></p>
+<button type="button" id="invitePlay" class="invite-cta" hidden>초대받은 방 들어가기</button>
+<section class="room-board" aria-labelledby="roomsTitle">
+<h2 id="roomsTitle">공개 방 목록</h2>
+<ul id="roomList"></ul>
+<p class="note">목록에는 초대 토큰·손패·덱 순서를 싣지 않아요.</p>
+</section>
+</main>
+<dialog id="entry" aria-labelledby="entryTitle"><form id="entryForm">
+<img src="assets/characters/keung.png" alt="">
+<h2 id="entryTitle">대기실 로그인</h2>
+<div id="testFields">
+<label for="accountId">합성 계정</label>
+<select id="accountId">
+<option value="friend-a">friend-a (친구A)</option>
+<option value="friend-b">friend-b (친구B)</option>
+<option value="friend-c">friend-c (친구C · 풀방 검사용)</option>
+</select>
+</div>
+<div id="inviteFields" hidden>
+<label for="username">계정 이름</label>
+<input id="username" maxlength="32" autocomplete="username">
+</div>
+<label for="password">비밀번호</label>
+<input id="password" type="password" required autocomplete="current-password">
+<label for="nickname">표시 닉네임</label>
+<input id="nickname" required maxlength="8" autocomplete="nickname">
+<div class="actions"><button>로그인</button><button type="button" id="cancel">취소</button></div>
+</form></dialog>
+<script src="lounge-app.js"></script>
+</body></html>
