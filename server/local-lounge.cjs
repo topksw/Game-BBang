@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 빵빵즈 오락실 로컬 서버 — 인증·방·좌석·서버 권위 맞고 + SQLite 재시작 복구.
+ * 빵빵즈 오락실 로컬 서버 — 인증·방·좌석·서버 권위 맞고/오목 + SQLite 재시작 복구.
  * 운영 push·배포·클라우드 리소스·결제는 범위 밖.
  */
 const http = require('node:http');
@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { loadEngine } = require('./engine-loader.cjs');
+const omok = require('./omok-engine.cjs');
 const { openStore } = require('./store.cjs');
 const {
   hashPasswordAsync,
@@ -69,6 +70,15 @@ const DB_PATH = path.resolve(process.env.LOUNGE_DB || DEFAULT_DB);
 const VERSION = '1.0.0-beta.5.1';
 const PROTOCOL = 2;
 const RULESET = 'bbang-basic-1';
+const OMOK_RULESET = 'omok-basic-1';
+const KNOWN_GAME_TYPES = new Set(['matgo', 'omok']);
+/** LOUNGE_OMOK_NEW_ROOMS=0|false|off|no -> omok new rooms closed; existing omok/matgo keep working. */
+function envEnabled(name, defaultOn = true) {
+  const raw = process.env[name];
+  if (raw == null || raw === '') return defaultOn;
+  return !['0', 'false', 'off', 'no'].includes(String(raw).trim().toLowerCase());
+}
+const OMOK_NEW_ROOMS = envEnabled('LOUNGE_OMOK_NEW_ROOMS', true);
 
 const engine = loadEngine(ROOT);
 const rateLimit = createRateLimiter();
@@ -96,8 +106,12 @@ const sseClients = new Map();
 try {
   const loaded = store.loadAll();
   for (const [id, room] of loaded.rooms) {
-    if (room.st && !engine.validState(room.st)) {
-      throw new Error(`lounge-db-invalid-state: room ${id.slice(0, 8)}…`);
+    if (!KNOWN_GAME_TYPES.has(room.gameType)) {
+      throw new Error(`lounge-db-unknown-game: room ${id.slice(0, 8)}… type=${room.gameType}`);
+    }
+    if (room.st) {
+      const ok = room.gameType === 'omok' ? omok.validState(room.st) : engine.validState(room.st);
+      if (!ok) throw new Error(`lounge-db-invalid-state: room ${id.slice(0, 8)}…`);
     }
     rooms.set(id, room);
     invites.set(room.inviteToken, id);
@@ -254,13 +268,13 @@ function seatIndex(room, accountId) {
   return room.seats.findIndex((id) => id === accountId);
 }
 
-function viewFor(room, seat) {
+function viewForMatgo(room, seat) {
   const st = room.st;
-  if (!st) return null;
   return {
     version: VERSION,
     protocol: PROTOCOL,
     rules: RULESET,
+    gameType: 'matgo',
     roomId: room.id,
     revision: st.revision,
     me: seat,
@@ -288,6 +302,43 @@ function viewFor(room, seat) {
     round: st.round,
     nagari: st.nagari,
   };
+}
+
+function viewForOmok(room, seat) {
+  const st = room.st;
+  return {
+    version: VERSION,
+    protocol: PROTOCOL,
+    rules: OMOK_RULESET,
+    gameType: 'omok',
+    roomId: room.id,
+    revision: st.revision,
+    me: seat,
+    code: room.code,
+    mode: 'server',
+    phase: st.phase,
+    turn: st.turn,
+    board: st.board,
+    blackSeat: st.blackSeat,
+    names: st.names,
+    last: st.last,
+    winLine: st.winLine,
+    result: st.result,
+    ready: st.ready,
+    round: st.round,
+  };
+}
+
+function viewFor(room, seat) {
+  const st = room.st;
+  if (!st) return null;
+  if (room.gameType === 'omok') return viewForOmok(room, seat);
+  return viewForMatgo(room, seat);
+}
+
+function reduceFor(room, seat, action) {
+  if (room.gameType === 'omok') return omok.reduceAction(room.st, seat, action);
+  return engine.reduceAction(room.st, seat, action);
 }
 
 function memberPayload(room, accountId) {
@@ -338,13 +389,18 @@ function restoreRoom(room, snap) {
   room.processed = snap.processed;
 }
 
-function createRoom(hostId, nickname) {
+function createRoom(hostId, nickname, gameType = 'matgo') {
+  if (!KNOWN_GAME_TYPES.has(gameType)) {
+    const err = new Error('unknown-game-type');
+    err.code = 'unknown-game-type';
+    throw err;
+  }
   const id = token(16);
   const inviteToken = token(18);
   const room = {
     id,
     code: shortCode(),
-    gameType: 'matgo',
+    gameType,
     status: 'waiting',
     hostId,
     inviteToken,
@@ -363,8 +419,12 @@ function createRoom(hostId, nickname) {
 function ensureGame(room) {
   if (room.st) return;
   if (!room.seats[0] || !room.seats[1]) return;
-  room.st = engine.newGame([room.nicknames[0], room.nicknames[1]]);
-  engine.deal(room.st);
+  if (room.gameType === 'omok') {
+    room.st = omok.newGame([room.nicknames[0], room.nicknames[1]], 0);
+  } else {
+    room.st = engine.newGame([room.nicknames[0], room.nicknames[1]]);
+    engine.deal(room.st);
+  }
   room.status = 'playing';
 }
 
@@ -443,7 +503,7 @@ function applyAction(room, accountId, body) {
 
   const snap = snapshotRoom(room);
   const beforeRound = room.st.round;
-  const ok = engine.reduceAction(room.st, seat, action);
+  const ok = reduceFor(room, seat, action);
   if (!ok) {
     room.processed.set(requestId, { ok: false, error: 'illegal' });
     try {
@@ -541,6 +601,7 @@ async function handleApi(req, res, url) {
       scrypt: { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p },
       hashConcurrency: HASH_CONCURRENCY,
       tls: !!(TLS_CERT && TLS_KEY),
+      omokNewRooms: OMOK_NEW_ROOMS,
     });
   }
 
@@ -759,13 +820,34 @@ async function handleApi(req, res, url) {
   if (pathname === '/api/rooms' && req.method === 'POST') {
     const s = requireSession(req, res);
     if (!s) return;
+    let body;
     try {
-      const room = createRoom(s.accountId, s.nickname);
+      body = await readBody(req);
+    } catch {
+      return json(res, 400, { error: 'bad-json' });
+    }
+    const rawType = body.gameType;
+    const gameType =
+      rawType == null || rawType === '' ? 'matgo' : String(rawType);
+    if (!KNOWN_GAME_TYPES.has(gameType)) {
+      return json(res, 400, { error: 'unknown-game-type' });
+    }
+    if (gameType === 'omok' && !OMOK_NEW_ROOMS) {
+      return json(res, 403, {
+        error: 'omok-new-rooms-closed',
+        message: '오목 새 방은 잠시 준비 중이에요.',
+      });
+    }
+    try {
+      const room = createRoom(s.accountId, s.nickname, gameType);
       return json(res, 201, {
         ok: true,
         ...memberPayload(room, s.accountId),
       });
-    } catch {
+    } catch (err) {
+      if (err?.code === 'unknown-game-type') {
+        return json(res, 400, { error: 'unknown-game-type' });
+      }
       return json(res, 500, { error: 'persist-failed' });
     }
   }
@@ -857,6 +939,7 @@ async function handleApi(req, res, url) {
     if (!room) return json(res, 404, { error: 'room-unknown' });
     if (seatIndex(room, s.accountId) < 0) return json(res, 403, { error: 'not-a-member' });
     if (!room.st) return json(res, 409, { error: 'game-not-started' });
+    if (room.gameType !== 'matgo') return json(res, 400, { error: 'bot-step-matgo-only' });
     if (room.st.phase === 'end') {
       return json(res, 200, { ok: true, phase: 'end', view: viewFor(room, seatIndex(room, s.accountId)) });
     }

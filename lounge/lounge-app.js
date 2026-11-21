@@ -9,6 +9,9 @@
   const testFields = document.querySelector('#testFields');
   const inviteFields = document.querySelector('#inviteFields');
   const play = document.querySelector('#play');
+  const playOmok = document.querySelector('#playOmok');
+  const omokClosedNote = document.querySelector('#omokClosedNote');
+  const omokDesc = document.querySelector('#omokDesc');
   const invitePlay = document.querySelector('#invitePlay');
   const myRoom = document.querySelector('#myRoom');
   const statusEl = document.querySelector('#loungeStatus');
@@ -20,9 +23,26 @@
   const NICK_KEY = 'bbang-lounge-nickname';
   const USER_KEY = 'bbang-lounge-username';
 
+  const GAME_LABEL = { matgo: '맞고', omok: '오목' };
+  const OMOK_DESC_OPEN = '같은 대기실에서 친구와 15줄 오목을 두어요.';
+  const OMOK_DESC_CLOSED = '오목 새 방은 잠시 준비 중이에요.';
+
   let me = null;
   let openGame = false;
+  let pendingGameType = 'matgo';
   let authMode = 'test';
+  let omokNewRooms = true;
+
+  function playHref(room) {
+    const id = room?.id;
+    if (!id) return './';
+    const page = room.gameType === 'omok' ? 'omok.html' : 'play.html';
+    return `${page}?room=${id}`;
+  }
+
+  function gameLabel(type) {
+    return GAME_LABEL[type] || type || '게임';
+  }
 
   function setStatus(text, kind) {
     if (!statusEl) return;
@@ -91,8 +111,8 @@
     const room = me?.rooms?.[0];
     if (room) {
       myRoom.hidden = false;
-      myRoom.href = `play.html?room=${room.id}`;
-      myRoom.textContent = `내 방으로 돌아가기 (${room.code})`;
+      myRoom.href = playHref(room);
+      myRoom.textContent = `내 ${gameLabel(room.gameType)} 방으로 돌아가기 (${room.code})`;
     } else {
       myRoom.hidden = true;
     }
@@ -107,7 +127,7 @@
     roomList.innerHTML = rooms
       .map(
         (r) =>
-          `<li><span>${r.code} · ${r.status} · ${r.seatsFilled}/2 · ${r.round || 0}판</span></li>`,
+          `<li><span>${gameLabel(r.gameType)} · ${r.code} · ${r.status} · ${r.seatsFilled}/2 · ${r.round || 0}판</span></li>`,
       )
       .join('');
   }
@@ -121,12 +141,20 @@
     if (regHint) regHint.hidden = authMode !== 'invite';
   }
 
+  function applyOmokGate(open) {
+    omokNewRooms = open !== false;
+    if (playOmok) playOmok.disabled = !omokNewRooms;
+    if (omokClosedNote) omokClosedNote.hidden = omokNewRooms;
+    if (omokDesc) omokDesc.textContent = omokNewRooms ? OMOK_DESC_OPEN : OMOK_DESC_CLOSED;
+  }
+
   async function ensureApi() {
     try {
       const { res, body } = await api('/health');
       if (!res.ok) throw new Error('down');
       if (apiBanner) apiBanner.hidden = true;
       applyAuthMode(body.authMode);
+      applyOmokGate(body.omokNewRooms !== false);
       return body;
     } catch {
       if (apiBanner) {
@@ -162,8 +190,9 @@
     renderRooms(body.rooms || []);
   }
 
-  function promptEntry(forGame) {
+  function promptEntry(forGame, gameType) {
     openGame = forGame;
+    pendingGameType = gameType === 'omok' ? 'omok' : 'matgo';
     try {
       if (nickname) nickname.value = sessionStorage.getItem(NICK_KEY) || '';
       if (usernameInput) usernameInput.value = sessionStorage.getItem(USER_KEY) || '';
@@ -222,7 +251,7 @@
     }
     await refreshMe();
     await refreshRooms();
-    if (openGame) await createAndEnter();
+    if (openGame) await createAndEnter(pendingGameType);
     else if (invite) await acceptInvite(invite);
     return true;
   }
@@ -235,13 +264,30 @@
     setStatus('로그아웃했어요.');
   }
 
-  async function createAndEnter() {
-    const { res, body } = await api('/rooms', { method: 'POST', body: '{}' });
-    if (!res.ok) {
-      setStatus('방을 만들지 못했어요.', 'error');
+  async function createAndEnter(gameType) {
+    const type = gameType === 'omok' ? 'omok' : 'matgo';
+    if (type === 'omok' && !omokNewRooms) {
+      setStatus('오목 새 방은 잠시 준비 중이에요.', 'error');
+      applyOmokGate(false);
       return;
     }
-    location.assign(`play.html?room=${body.room.id}`);
+    const { res, body } = await api('/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ gameType: type }),
+    });
+    if (!res.ok) {
+      if (body?.error === 'omok-new-rooms-closed') {
+        applyOmokGate(false);
+        setStatus(body.message || '오목 새 방은 잠시 준비 중이에요.', 'error');
+        return;
+      }
+      setStatus(
+        body?.error === 'unknown-game-type' ? '알 수 없는 게임이에요.' : '방을 만들지 못했어요.',
+        'error',
+      );
+      return;
+    }
+    location.assign(playHref(body.room));
   }
 
   async function acceptInvite(inviteToken) {
@@ -266,7 +312,7 @@
       setStatus('초대를 수락하지 못했어요.', 'error');
       return;
     }
-    location.assign(`play.html?room=${body.room.id}`);
+    location.assign(playHref(body.room));
   }
 
   profile.addEventListener('click', () => {
@@ -286,14 +332,27 @@
     await login();
   });
 
-  play?.addEventListener('click', async (e) => {
-    e.preventDefault();
+  async function startGame(gameType) {
     if (!(await ensureApi())) return;
-    if (!me) {
-      promptEntry(true);
+    if (gameType === 'omok' && !omokNewRooms) {
+      setStatus('오목 새 방은 잠시 준비 중이에요.', 'error');
       return;
     }
-    await createAndEnter();
+    if (!me) {
+      promptEntry(true, gameType);
+      return;
+    }
+    await createAndEnter(gameType);
+  }
+
+  play?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    await startGame('matgo');
+  });
+
+  playOmok?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    await startGame('omok');
   });
 
   invitePlay?.addEventListener('click', async (e) => {

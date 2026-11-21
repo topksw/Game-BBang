@@ -139,6 +139,10 @@ async function loadCandidate() {
 
 function applyPayload(payload) {
   if (!payload?.room) return;
+  if (payload.room.gameType === 'omok') {
+    location.replace(`omok.html?room=${payload.room.id}`);
+    return;
+  }
   roomMeta = payload.room;
   mode = payload.room.youAreHost ? 'host' : 'guest';
   view = payload.view;
@@ -433,6 +437,10 @@ async function bootRoom() {
     if ($('conn')) $('conn').textContent = '방을 열지 못함';
     notice('방을 열지 못했어요.');
     recordEvent('act-failed', { role: roleOf(), httpStatus: res.status });
+    return;
+  }
+  if (body.room?.gameType === 'omok') {
+    location.replace(`omok.html?room=${roomId}`);
     return;
   }
   applyPayload(body);

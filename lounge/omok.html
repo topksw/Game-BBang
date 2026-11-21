@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#efce9e">
+<title>빵빵즈 오락실 · 오목 방</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="omok.css">
+</head>
+<body>
+<div id="globalNotice" role="status" aria-live="polite"></div>
+<div id="lobby">
+  <header class="topbar"><a href="./">← 대기실</a><small id="versionLabel"></small></header>
+  <h1>빵빵즈 오목</h1>
+  <p class="build">서버 권위 오목 · 상대 초대</p>
+  <div class="panel" id="hostWait" hidden>
+    <div class="muted">상대에게 초대 링크를 둘끼리만 공유해줘</div>
+    <div class="code" id="hostCode">----</div>
+    <div class="row">
+      <button type="button" class="btn" id="copyBtn">초대 링크 복사</button>
+      <button type="button" class="btn2" id="shareBtn">초대 공유</button>
+    </div>
+    <p class="muted" id="hostMsg">상대 접속 기다리는 중...</p>
+  </div>
+  <div class="panel"><a class="btn2" href="./">대기실로</a></div>
+</div>
+<div id="game" hidden>
+  <header class="topbar"><a href="./" id="exitLink">← 대기실</a><span id="conn">연결 중</span></header>
+  <h1>빵빵즈 오목</h1>
+  <div class="players" id="players"></div>
+  <p id="status" role="status"></p>
+  <div class="frame"><div id="board" role="group" aria-label="15줄 오목판"></div></div>
+  <footer class="bar">
+    <small id="saveStatus">서버가 판을 보관해요</small>
+    <button type="button" class="btn" id="again" hidden>다음 판 준비</button>
+  </footer>
+  <details class="tools"><summary>도구</summary>
+    <div class="row">
+      <button type="button" class="btn2" id="diagBtn">오류 진단</button>
+      <button type="button" class="btn2" id="shareInGame">초대 공유</button>
+    </div>
+  </details>
+</div>
+<dialog id="exitConfirm" aria-labelledby="exitTitle">
+  <h2 id="exitTitle">대기실로 나갈까?</h2>
+  <p id="exitMessage">같은 계정으로 다시 들어오면 같은 좌석이에요.</p>
+  <div class="row">
+    <button type="button" class="btn2" id="stayBtn">계속 두기</button>
+    <button type="button" class="btn" id="leaveBtn">나가기</button>
+  </div>
+</dialog>
+<dialog id="diagnosticDialog" aria-labelledby="diagnosticTitle">
+  <h2 id="diagnosticTitle">오류 진단</h2>
+  <p id="diagnosticStatus"></p>
+  <textarea id="diagnosticText" readonly aria-label="개인정보를 제외한 오류 진단"></textarea>
+  <button type="button" class="btn" id="diagClose">닫기</button>
+</dialog>
+<div id="sharing"><span id="shareMessage" role="status"></span><input id="inviteLink" aria-label="복사할 초대 주소" readonly hidden></div>
+<script src="omok-app.js"></script>
+</body>
+</html>

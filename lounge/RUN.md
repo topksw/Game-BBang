@@ -43,7 +43,22 @@ node server/admin-invite.cjs list
 node server/admin-invite.cjs cancel <inviteId>
 ```
 
-발급 URL을 받은 사람이 계정 이름·비밀번호·표시 닉네임을 등록합니다. 만료·사용·취소된 링크는 거절되며, 이미 등록했다면 로그인으로 안내합니다. 맞고방 초대 링크는 계정 등록 권한을 주지 않습니다.
+발급 URL을 받은 사람이 계정 이름·비밀번호·표시 닉네임을 등록합니다. 만료·사용·취소된 링크는 거절되며, 이미 등록했다면 로그인으로 안내합니다. 게임방(맞고·오목) 초대 링크는 계정 등록 권한을 주지 않습니다.
+
+### 게임 종류
+
+대기실에서 **맞고**(기본) 또는 **오목**을 골라 방을 만듭니다. `POST /api/rooms`에 `gameType`을 생략하거나 `"matgo"`면 맞고, `"omok"`이면 오목입니다. 그 외 값은 `400 unknown-game-type`입니다. 초대·내 방 복귀·방 목록은 서버의 `room.gameType`으로 맞고(`play.html`) / 오목(`omok.html`) 화면을 고릅니다.
+
+**DB 호환:** 이전 SQLite의 맞고 판은 그대로 이어갑니다. 오목 방이 들어간 DB를 오목 지원 이전 서버로 되돌리면 기동 시 상태 검증에 실패할 수 있으니, 롤백 전 백업을 두고 오목 방을 비우거나 오목 지원 빌드를 유지하세요.
+
+### 오목 새 방 일시 중지
+
+```bat
+set LOUNGE_OMOK_NEW_ROOMS=0
+node server/local-lounge.cjs
+```
+
+`0` / `false` / `off` / `no`이면 오목 **새 방 만들기**만 거절합니다(`403 omok-new-rooms-closed`). 이미 있는 오목방의 조회·초대·착수·복귀와 맞고 생성·대국은 그대로입니다. `/api/health`의 `omokNewRooms`로 개방 여부를 읽고, 대기실은 준비 중 안내를 표시합니다. 값을 비우거나 `1`이면 다시 열립니다.
 
 ### 비밀번호·세션
 
@@ -66,6 +81,8 @@ node server/admin-invite.cjs cancel <inviteId>
 
 ```bat
 node scripts/verify-lounge.cjs
+node scripts/verify-lounge-omok.cjs
+node scripts/verify-lounge-omok-gate.cjs
 node scripts/verify-lounge-wait.cjs
 node scripts/verify-lounge-persist.cjs
 node scripts/verify-lounge-auth.cjs

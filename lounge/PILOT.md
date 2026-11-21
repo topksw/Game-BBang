@@ -86,6 +86,12 @@ node server/backup.cjs verify --db D:\bbang-backup\lounge-YYYYMMDD.sqlite
 
 후보 식별: 배포 패키지의 `PILOT-BUILD.json` `candidate`(전체 커밋 SHA). 개발 패키지는 `dev-build`.
 
+### 오목 추가 후 롤백
+
+`game_type=omok` 행이 있는 DB를 오목 엔진이 없는 구버전으로 올리면 기동 시 `lounge-db-invalid-state` / 알 수 없는 게임으로 거절될 수 있습니다. 구버전으로 되돌릴 때는 (1) 오목 도입 전 백업으로 데이터 복원하거나 (2) 오목 방을 정리한 DB만 쓰세요. 맞고 전용 구 DB는 신버전에서도 그대로 복구됩니다.
+
+배포 직후 맞고만 먼저 확인할 때는 `LOUNGE_OMOK_NEW_ROOMS=0`으로 오목 새 방만 닫고, 오목 코드를 포함한 빌드·같은 SQLite를 유지하세요. 기존 오목방까지 멈춰야 하면 운영 판단이 필요합니다. 장애 시점 DB는 별도 보관하고, 검증된 오목 공개 전 백업 복사본으로만 구버전을 기동하세요. 운영 DB 행을 지우거나 기존 백업 위에 덮어쓰지 않습니다.
+
 ## 비밀번호
 
 - 신규: scrypt `N=16384`, `r=8`, `p=5`  
