@@ -7,9 +7,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { ensureWalletTables, awardRoundCompletion } = require('./wallet.cjs');
 const { digestToken } = require('./auth.cjs');
 
-const SCHEMA_VERSION = '2';
+const SCHEMA_VERSION = '3';
 
 function openStore(dbPath, { createIfMissing = true } = {}) {
   const resolved = path.resolve(dbPath);
@@ -39,6 +40,7 @@ function openStore(dbPath, { createIfMissing = true } = {}) {
   try {
     if (!existed) initSchema(db);
     else migrate(db);
+    ensureWalletTables(db);
     assertSchema(db);
   } catch (err) {
     db.close();
@@ -48,6 +50,7 @@ function openStore(dbPath, { createIfMissing = true } = {}) {
   return {
     path: resolved,
     db,
+    getDb: () => db,
     close() {
       db.close();
     },
@@ -71,8 +74,8 @@ function openStore(dbPath, { createIfMissing = true } = {}) {
     clearSessions() {
       db.exec('DELETE FROM sessions');
     },
-    saveRoomAtomic(room) {
-      saveRoomAtomic(db, room);
+    saveRoomAtomic(room, opts) {
+      return saveRoomAtomic(db, room, opts);
     },
     findAccountByUsername(username) {
       return db
@@ -219,9 +222,29 @@ function migrate(db) {
   if (version === SCHEMA_VERSION) return;
   if (version === '1') {
     migrateV1toV2(db);
+    version = '2';
+  }
+  if (version === '2') {
+    migrateV2toV3(db);
     return;
   }
+  if (version === SCHEMA_VERSION) return;
   throw new Error(`lounge-db-schema-mismatch: expected ${SCHEMA_VERSION}, got ${version || 'none'}`);
+}
+
+function migrateV2toV3(db) {
+  const tx = db.prepare('BEGIN IMMEDIATE');
+  const commit = db.prepare('COMMIT');
+  const rollback = db.prepare('ROLLBACK');
+  tx.run();
+  try {
+    ensureWalletTables(db);
+    db.prepare('UPDATE meta SET value = ? WHERE key = ?').run(SCHEMA_VERSION, 'schema_version');
+    commit.run();
+  } catch (err) {
+    try { rollback.run(); } catch {}
+    throw err;
+  }
 }
 
 function migrateV1toV2(db) {
@@ -275,7 +298,7 @@ function assertSchema(db) {
   if (version !== SCHEMA_VERSION) {
     throw new Error(`lounge-db-schema-mismatch: expected ${SCHEMA_VERSION}, got ${version || 'none'}`);
   }
-  for (const table of ['sessions', 'rooms', 'processed', 'meta', 'accounts', 'reg_invites']) {
+  for (const table of ['sessions', 'rooms', 'processed', 'meta', 'accounts', 'reg_invites', 'coin_balances', 'coin_ledger', 'cosmetics', 'cosmetic_owned']) {
     const row = db
       .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`)
       .get(table);
@@ -421,14 +444,37 @@ function loadAll(db) {
   return { sessions, rooms, invites };
 }
 
-function saveRoomAtomic(db, room) {
+function saveRoomAtomic(db, room, opts = {}) {
   const now = Date.now();
-  const stateJson = room.st == null ? null : JSON.stringify(room.st);
   const tx = db.prepare('BEGIN IMMEDIATE');
   const commit = db.prepare('COMMIT');
   const rollback = db.prepare('ROLLBACK');
+  let coinAward = null;
   tx.run();
   try {
+    const wantAward = !!(opts && opts.awardRoundCompletion);
+    if (
+      wantAward &&
+      room.st &&
+      room.st.phase === 'end' &&
+      room.seats[0] &&
+      room.seats[1]
+    ) {
+      coinAward = awardRoundCompletion(db, {
+        gameType: room.gameType,
+        roomId: room.id,
+        round: room.st.round,
+        accountIds: room.seats,
+      });
+      room.st.coinAward = {
+        amount: coinAward.amount,
+        awarded: !!coinAward.awarded,
+        duplicate: !!coinAward.duplicate,
+      };
+    } else if (room.st && room.st.phase !== 'end' && room.st.coinAward) {
+      delete room.st.coinAward;
+    }
+    const stateJson = room.st == null ? null : JSON.stringify(room.st);
     db.prepare(
       `INSERT INTO rooms(
          id, code, game_type, status, host_id, invite_token,
@@ -471,6 +517,7 @@ function saveRoomAtomic(db, room) {
     }
     commit.run();
     room.updatedAt = now;
+    return { ok: true, coinAward };
   } catch (err) {
     try {
       rollback.run();
@@ -478,5 +525,6 @@ function saveRoomAtomic(db, room) {
     throw err;
   }
 }
+
 
 module.exports = { openStore, SCHEMA_VERSION };

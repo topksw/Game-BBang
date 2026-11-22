@@ -200,12 +200,20 @@ async function copyLink() {
 }
 
 async function shareInvite() {
+  return inviteFriend();
+}
+
+async function inviteFriend() {
   if (navigator.share) {
     try {
       await navigator.share({ title: '빵빵즈 맞고 초대', url: inviteURL() });
+      if ($('shareMessage')) $('shareMessage').textContent = '초대를 보냈어요.';
       return;
     } catch (e) {
-      if (e.name === 'AbortError') return;
+      if (e.name === 'AbortError') {
+        if ($('shareMessage')) $('shareMessage').textContent = '초대를 취소했어요. 계속 기다려요.';
+        return;
+      }
     }
   }
   await copyLink();

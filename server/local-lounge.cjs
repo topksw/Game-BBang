@@ -10,6 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { loadEngine } = require('./engine-loader.cjs');
 const omok = require('./omok-engine.cjs');
+const wallet = require('./wallet.cjs');
 const { openStore } = require('./store.cjs');
 const {
   hashPasswordAsync,
@@ -301,6 +302,7 @@ function viewForMatgo(room, seat) {
     log: st.log,
     round: st.round,
     nagari: st.nagari,
+    coinAward: st.phase === 'end' ? st.coinAward || null : null,
   };
 }
 
@@ -326,14 +328,28 @@ function viewForOmok(room, seat) {
     result: st.result,
     ready: st.ready,
     round: st.round,
+    coinAward: st.phase === 'end' ? st.coinAward || null : null,
   };
+}
+
+function cosmeticsFor(room, seat) {
+  try {
+    const db = store.getDb();
+    return {
+      me: wallet.getEquipped(db, room.seats[seat] || null),
+      opp: wallet.getEquipped(db, room.seats[1 - seat] || null),
+    };
+  } catch {
+    return { me: null, opp: null };
+  }
 }
 
 function viewFor(room, seat) {
   const st = room.st;
   if (!st) return null;
-  if (room.gameType === 'omok') return viewForOmok(room, seat);
-  return viewForMatgo(room, seat);
+  const view = room.gameType === 'omok' ? viewForOmok(room, seat) : viewForMatgo(room, seat);
+  if (view) view.cosmetics = cosmeticsFor(room, seat);
+  return view;
 }
 
 function reduceFor(room, seat, action) {
@@ -366,9 +382,9 @@ function broadcastRoom(roomId) {
   }
 }
 
-function persistRoom(room) {
+function persistRoom(room, opts) {
   if (FAIL_PERSIST) throw new Error('persist-forced-fail');
-  store.saveRoomAtomic(room);
+  return store.saveRoomAtomic(room, opts);
 }
 
 function snapshotRoom(room) {
@@ -503,6 +519,7 @@ function applyAction(room, accountId, body) {
 
   const snap = snapshotRoom(room);
   const beforeRound = room.st.round;
+  const beforePhase = room.st.phase;
   const ok = reduceFor(room, seat, action);
   if (!ok) {
     room.processed.set(requestId, { ok: false, error: 'illegal' });
@@ -526,15 +543,20 @@ function applyAction(room, accountId, body) {
     room.processed.delete(first);
   }
 
+  const awardRoundCompletion = room.st.phase === 'end' && beforePhase !== 'end';
+  let coinAward = null;
   try {
-    persistRoom(room);
+    const persisted = persistRoom(room, { awardRoundCompletion });
+    coinAward = persisted && persisted.coinAward ? persisted.coinAward : null;
   } catch {
     restoreRoom(room, snap);
     return { status: 500, body: { error: 'persist-failed', view: viewFor(room, seat) } };
   }
 
   broadcastRoom(room.id);
-  return { status: 200, body: { ok: true, view: viewFor(room, seat) } };
+  const out = { ok: true, view: viewFor(room, seat) };
+  if (coinAward) out.coinAward = coinAward;
+  return { status: 200, body: out };
 }
 
 const MIME = {
@@ -748,6 +770,7 @@ async function handleApi(req, res, url) {
       expiresAt: now + SESSION_TTL_MS,
     };
     sessions.set(sessionToken, sessionRow);
+    try { wallet.ensureBalance(store.getDb(), accountId); } catch {}
     setSessionCookie(res, sessionToken);
     const returnPath = isSafeReturnPath(body.returnPath) ? body.returnPath : null;
     const myRooms = [...rooms.values()]
@@ -947,12 +970,15 @@ async function handleApi(req, res, url) {
       room.st.phase === 'chooseFlip' ? room.st.pending?.p : room.st.turn;
     if (p !== 0 && p !== 1) return json(res, 409, { error: 'no-turn' });
     const snap = snapshotRoom(room);
+    const beforePhase = room.st.phase;
     const ok = engine.botAct(room.st, p);
     if (ok) {
       room.st.revision++;
       if (room.st.phase === 'end') room.status = 'ended';
       try {
-        persistRoom(room);
+        persistRoom(room, {
+          awardRoundCompletion: room.st.phase === 'end' && beforePhase !== 'end',
+        });
       } catch {
         restoreRoom(room, snap);
         return json(res, 500, { error: 'persist-failed' });
@@ -964,6 +990,39 @@ async function handleApi(req, res, url) {
       phase: room.st.phase,
       view: viewFor(room, seatIndex(room, s.accountId)),
     });
+  }
+
+  if (pathname === '/api/wallet' && req.method === 'GET') {
+    const s = requireSession(req, res);
+    if (!s) return;
+    return json(res, 200, wallet.walletSnapshot(store.getDb(), s.accountId));
+  }
+
+  if (pathname === '/api/wallet/buy' && req.method === 'POST') {
+    const s = requireSession(req, res);
+    if (!s) return;
+    let body;
+    try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad-json' }); }
+    const result = wallet.buyCosmetic(store.getDb(), s.accountId, String(body.itemId || ''));
+    if (!result.ok) {
+      const messages = {
+        'insufficient-funds': '빵코인이 부족해요.',
+        'already-owned': '이미 가진 장식이에요.',
+        'unknown-item': '없는 장식이에요.',
+      };
+      return json(res, 400, { error: result.error, message: messages[result.error] || '구매 실패' });
+    }
+    return json(res, 200, { ok: true, itemName: result.itemName, ...result.wallet });
+  }
+
+  if (pathname === '/api/wallet/equip' && req.method === 'POST') {
+    const s = requireSession(req, res);
+    if (!s) return;
+    let body;
+    try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad-json' }); }
+    const result = wallet.equipCosmetic(store.getDb(), s.accountId, String(body.itemId || ''));
+    if (!result.ok) return json(res, 400, { error: result.error });
+    return json(res, 200, { ok: true, ...result.wallet });
   }
 
   return json(res, 404, { error: 'api-unknown' });

@@ -40,3 +40,6 @@ dialog::backdrop{background:#4b353963}
 dialog textarea{width:100%;min-height:140px;margin:8px 0 12px;font:12px/1.4 ui-monospace,Consolas,monospace}
 #globalNotice{min-height:1.2em;text-align:center;padding:6px;font-weight:700}
 @media(max-width:360px){.frame{padding:8px}#board button[data-stone]:after{width:82%}.players{gap:6px}.player{padding:4px 6px}}
+
+.player.has-ribbon{position:relative}
+.player.has-ribbon::after{content:"";position:absolute;top:0;left:42px;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff,#e85d7a 55%,#b12345);border:2px solid #5a2030}

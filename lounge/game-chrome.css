@@ -1,0 +1,91 @@
+/* 대기실 크림 톤을 맞고·오목 방 상단·플레이어·결과에 연결 */
+:root{
+  --lounge-cream:#fffaf0;
+  --lounge-ink:#49372f;
+  --matgo-felt:#325f52;
+  --omok-wood:#efce9e;
+}
+body.lounge-chrome{
+  background:
+    linear-gradient(90deg,#f6bcba22 50%,transparent 50%),
+    linear-gradient(#f6bcba22 50%,transparent 50%),
+    #fff8ee;
+  background-size:26px 26px,26px 26px,auto;
+  color:var(--lounge-ink);
+}
+body.lounge-chrome #lobby,
+body.lounge-chrome #game,
+body.lounge-chrome #modal .box,
+body.lounge-chrome dialog{
+  background:var(--lounge-cream);
+  color:var(--lounge-ink);
+  border-color:var(--lounge-ink);
+}
+body.lounge-chrome #lobby h1,
+body.lounge-chrome #game .top,
+body.lounge-chrome .player,
+body.lounge-chrome #status,
+body.lounge-chrome #saveStatus,
+body.lounge-chrome #lastPlay{
+  color:var(--lounge-ink);
+}
+body.lounge-chrome .player{
+  background:#fff3e4;
+  border:2px solid var(--lounge-ink);
+  border-radius:18px;
+  box-shadow:0 2px var(--lounge-ink);
+}
+body.lounge-chrome #table{
+  background:var(--matgo-felt);
+  border:5px solid #c9a580;
+  border-radius:26px;
+  box-shadow:inset 0 0 0 1px #24483e;
+}
+body.lounge-chrome .char-seat{
+  display:flex;align-items:center;gap:8px;margin:8px 0;font-weight:800;
+}
+body.lounge-chrome .char-seat img{
+  width:48px;height:48px;object-fit:cover;border-radius:50%;border:2px solid #fff;background:#fff;
+}
+body.lounge-chrome .char-seat .react{
+  color:#6d4553;font-size:13px;min-height:1.2em;
+}
+body.lounge-chrome #turnStage{
+  margin:8px 0;padding:10px 12px;border-radius:14px;background:#fff6e4;border:2px solid #c9a580;min-height:3.2em;
+}
+body.lounge-chrome #turnStage strong{display:block;margin-bottom:4px}
+body.lounge-chrome .turn-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+body.lounge-chrome #sharing{background:#fff3e4;border:2px solid var(--lounge-ink);color:var(--lounge-ink)}
+body.lounge-chrome .btn,body.lounge-chrome .btn2,body.lounge-chrome button.btn2{
+  border-color:var(--lounge-ink);box-shadow:0 2px var(--lounge-ink);color:var(--lounge-ink);background:#fff8ef;
+}
+body.lounge-chrome button.btn{background:#ffcae0}
+body.omok-chrome #board.frame,
+body.omok-chrome .frame{
+  background:var(--omok-wood);
+}
+
+body.lounge-chrome #turnStageCards,.turn-stage-cards{margin-top:8px}
+body.lounge-chrome .turn-cards{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+body.lounge-chrome .turn-tile{display:grid;justify-items:center;gap:4px;font-size:11px}
+body.lounge-chrome .turn-tile .card{--w:48px}
+body.lounge-chrome .turn-tile.match .card{outline:3px solid #ffd66c;outline-offset:2px}
+body.lounge-chrome .char-seat{position:relative}
+body.lounge-chrome .char-seat.has-ribbon::after{content:"";position:absolute;top:-2px;right:8px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff,#e85d7a 55%,#b12345);border:2px solid #5a2030;box-shadow:0 1px 0 #5a2030}
+body.lounge-chrome .char-seat.react-ear img{transform-origin:top center;animation:bb-ear .45s ease}
+body.lounge-chrome .char-seat.react-hop img{animation:bb-hop .55s ease}
+body.lounge-chrome .char-seat.react-paw .react{animation:bb-paw .4s ease}
+body.lounge-chrome .char-seat.react-cheer .react{animation:bb-cheer .7s ease}
+body.lounge-chrome .char-seat.react-clap .react{animation:bb-clap .8s ease}
+@keyframes bb-ear{0%,100%{transform:rotate(0)}40%{transform:rotate(-8deg)}70%{transform:rotate(6deg)}}
+@keyframes bb-hop{0%,100%{transform:translateY(0)}30%{transform:translateY(-8px)}55%{transform:translateY(0)}75%{transform:translateY(-5px)}}
+@keyframes bb-paw{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+@keyframes bb-cheer{0%,100%{transform:scale(1)}40%{transform:scale(1.12)}70%{transform:scale(1.05)}}
+@keyframes bb-clap{0%,100%{transform:scale(1)}25%{transform:scale(1.15) rotate(-4deg)}50%{transform:scale(1.05) rotate(4deg)}75%{transform:scale(1.12)}}
+@media (prefers-reduced-motion:reduce){
+ body.lounge-chrome .char-seat.react-ear img,
+ body.lounge-chrome .char-seat.react-hop img,
+ body.lounge-chrome .char-seat.react-paw .react,
+ body.lounge-chrome .char-seat.react-cheer .react,
+ body.lounge-chrome .char-seat.react-clap .react{animation:none}
+}

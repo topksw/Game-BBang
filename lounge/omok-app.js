@@ -69,16 +69,24 @@
     }
   }
 
-  async function shareInvite() {
+  async function inviteFriend() {
     if (navigator.share) {
       try {
         await navigator.share({ title: '빵빵즈 오목 초대', url: inviteURL() });
+        if ($('shareMessage')) $('shareMessage').textContent = '초대를 보냈어요.';
         return;
       } catch (e) {
-        if (e.name === 'AbortError') return;
+        if (e.name === 'AbortError') {
+          if ($('shareMessage')) $('shareMessage').textContent = '초대를 취소했어요. 계속 기다려요.';
+          return;
+        }
       }
     }
     await copyLink();
+  }
+
+  async function shareInvite() {
+    return inviteFriend();
   }
 
   function markNeedsLogin(roomId) {
@@ -141,7 +149,9 @@
         const color = seat === view.blackSeat ? 'black' : 'white';
         const label = color === 'black' ? '흑돌' : '백돌';
         const active = view.phase === 'play' && view.turn === seat ? ' active' : '';
-        return `<div class="player ${color}${active}"><img alt="" src="${CHAR_IMG[seat]}"><div><b>${view.names[seat] || '친구'}</b><small>${label}</small></div></div>`;
+        const cos = seat === view.me ? view.cosmetics?.me : view.cosmetics?.opp;
+      const ribbon = cos === 'hat-ribbon' ? ' has-ribbon' : '';
+      return `<div class="player ${color}${active}${ribbon}"><img alt="" src="${CHAR_IMG[seat]}"><div><b>${view.names[seat] || '친구'}</b><small>${label}</small></div></div>`;
       })
       .join('');
   }
@@ -176,6 +186,15 @@
         $('status').textContent = `${winner} 승리!`;
       } else $('status').textContent = '판 종료';
       const readyMine = !!view.ready?.[view.me];
+      if ($('coinGain')) {
+        if (view.coinAward?.amount) {
+          $('coinGain').hidden = false;
+          $('coinGain').textContent = `빵코인 +${view.coinAward.amount}`;
+        } else {
+          $('coinGain').hidden = true;
+          $('coinGain').textContent = '';
+        }
+      }
       if ($('again')) {
         $('again').hidden = false;
         $('again').disabled = readyMine || pendingSend;
@@ -381,9 +400,8 @@
     openEvents(roomId);
   }
 
-  $('copyBtn')?.addEventListener('click', copyLink);
-  $('shareBtn')?.addEventListener('click', shareInvite);
-  $('shareInGame')?.addEventListener('click', shareInvite);
+  $('inviteBtn')?.addEventListener('click', inviteFriend);
+  $('shareInGame')?.addEventListener('click', inviteFriend);
   $('again')?.addEventListener('click', () => act({ type: 'next' }));
   $('diagBtn')?.addEventListener('click', copyDiagnostics);
   $('diagClose')?.addEventListener('click', () => $('diagnosticDialog')?.close());

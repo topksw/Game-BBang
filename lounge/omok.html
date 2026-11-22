@@ -7,19 +7,19 @@
 <title>빵빵즈 오락실 · 오목 방</title>
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="omok.css">
+<link rel="stylesheet" href="game-chrome.css">
 </head>
-<body>
+<body class="lounge-chrome omok-chrome">
 <div id="globalNotice" role="status" aria-live="polite"></div>
 <div id="lobby">
   <header class="topbar"><a href="./">← 대기실</a><small id="versionLabel"></small></header>
   <h1>빵빵즈 오목</h1>
   <p class="build">서버 권위 오목 · 상대 초대</p>
   <div class="panel" id="hostWait" hidden>
-    <div class="muted">상대에게 초대 링크를 둘끼리만 공유해줘</div>
+    <div class="muted">친구를 초대하면 함께 오목을 둬요.</div>
     <div class="code" id="hostCode">----</div>
     <div class="row">
-      <button type="button" class="btn" id="copyBtn">초대 링크 복사</button>
-      <button type="button" class="btn2" id="shareBtn">초대 공유</button>
+      <button type="button" class="btn" id="inviteBtn">친구 초대</button>
     </div>
     <p class="muted" id="hostMsg">상대 접속 기다리는 중...</p>
   </div>
@@ -30,6 +30,7 @@
   <h1>빵빵즈 오목</h1>
   <div class="players" id="players"></div>
   <p id="status" role="status"></p>
+  <p id="coinGain" class="coin-gain" hidden aria-live="polite"></p>
   <div class="frame"><div id="board" role="group" aria-label="15줄 오목판"></div></div>
   <footer class="bar">
     <small id="saveStatus">서버가 판을 보관해요</small>
@@ -38,7 +39,7 @@
   <details class="tools"><summary>도구</summary>
     <div class="row">
       <button type="button" class="btn2" id="diagBtn">오류 진단</button>
-      <button type="button" class="btn2" id="shareInGame">초대 공유</button>
+      <button type="button" class="btn2" id="shareInGame" hidden>친구 초대</button>
     </div>
   </details>
 </div>

@@ -1,0 +1,32 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>빵빵즈 맞고 · 한 턴 시안</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbf2df;color:#392d39;font:16px/1.5 system-ui,sans-serif}main{max-width:570px;margin:auto;padding:20px}header,.seat,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-weight:850}header small{color:#765724}h1{font-size:1.7rem;margin:.65em 0 .3em}.seat{justify-content:flex-start;font-weight:700}.seat img{width:54px;height:54px;object-fit:contain}.felt{margin:10px 0;background:#325f52;border:5px solid #c9a580;border-radius:26px;padding:18px 12px;color:white;min-height:240px}.felt h2{font-size:1rem;margin:0}.cards{display:flex;gap:6px;align-items:end;flex-wrap:wrap;margin-top:10px}.tile{display:grid;justify-items:center;font-size:.75rem}.tile svg{display:block;width:clamp(43px,12vw,64px);height:auto}.tile.match svg{outline:3px solid #ffd66c;border-radius:5px}.hint{margin:12px 0 0}.steps{font-size:.8rem;color:#665969}button,select{font:inherit;padding:8px;border:1px solid #c8b6a9;border-radius:12px;background:#fffaf1;color:#392d39}button{cursor:pointer}#start{background:#784559;color:white;font-weight:700}footer,nav{flex-wrap:wrap}footer{margin-top:12px}.badge{color:#6d4553;font-size:.9rem}
+</style><main><header><span>빵빵즈 오락실</span><small>맞고 · 한 턴 시안</small></header><h1>친구와 맞고</h1>
+<div class="seat"><img src="pilot-candidate-e11be2b/railway-source/lounge/assets/characters/nyangi.png" alt=""><span>냥이</span></div>
+<section class="felt" aria-live="polite"><h2 id="stage"></h2><div id="cards" class="cards"></div><p class="hint" id="hint"></p></section>
+<div class="seat"><img src="pilot-candidate-e11be2b/railway-source/lounge/assets/characters/keung.png" alt=""><span>킁킁이 · 나</span><span id="reaction" class="badge"></span></div>
+<p class="steps">손패 내기 → 더미 뒤집기 → 획득 확인</p><nav><button id="start">한 턴 재생</button><button id="step">한 단계씩 보기</button><label>속도 <select id="speed"><option value="1">보통</option><option value="1.6">천천히</option></select></label></nav></main>
+<script src="pilot-candidate-e11be2b/railway-source/engine.js"></script><script src="pilot-candidate-e11be2b/railway-source/artwork.js"></script>
+<script>
+const stages=[
+ ['바닥패',[[2,'1월 피'],[10,'3월 피']],'바닥에 1월과 3월이 한 장씩 있어요.'],
+ ['① 손패 내기',[[0,'낸 패',1],[2,'같은 1월',1],[10,'3월 피']],'손에서 낸 송학 광이 바닥의 1월 피와 맞았어요.'],
+ ['② 더미 뒤집기',[[8,'뒤집은 패',1],[10,'같은 3월',1]],'뒤집은 벚꽃 광도 바닥의 3월 피와 맞았어요.'],
+ ['③ 내 획득패',[[0,'1월 광'],[2,'1월 피'],[8,'3월 광'],[10,'3월 피']],'1월 두 장과 3월 두 장을 가져왔어요.']
+];
+let index=0,timer;
+function display(n){
+ index=n;const [title,tiles,summary]=stages[n];
+ document.querySelector('#stage').textContent=title;
+ document.querySelector('#hint').textContent=summary;
+ document.querySelector('#cards').innerHTML=tiles.map(([id,label,match])=>'<span class="tile '+(match?'match':'')+'">'+cardArt(id)+'<span>'+label+'</span></span>').join('');
+ document.querySelector('#reaction').textContent=n===3?'앗, 싹쓸이!':'';
+}
+function play(n){
+ display(n);
+ if(n<3)timer=setTimeout(()=>play(n+1),1000*Number(document.querySelector('#speed').value));
+}
+document.querySelector('#start').onclick=()=>{clearTimeout(timer);play(1)};
+document.querySelector('#step').onclick=()=>{clearTimeout(timer);display((index+1)%stages.length)};
+display(0);
+</script></html>

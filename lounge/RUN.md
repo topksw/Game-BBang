@@ -83,6 +83,7 @@ node server/local-lounge.cjs
 node scripts/verify-lounge.cjs
 node scripts/verify-lounge-omok.cjs
 node scripts/verify-lounge-omok-gate.cjs
+node scripts/verify-multi-game-resume.cjs
 node scripts/verify-lounge-wait.cjs
 node scripts/verify-lounge-persist.cjs
 node scripts/verify-lounge-auth.cjs

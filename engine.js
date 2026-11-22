@@ -76,7 +76,7 @@ function playCard(st,p,c,choice){
       else if(ff.length===1){rm(st.floor,ff[0]);ctx.captured.push(F,ff[0])}
       else if(ff.length===2){
         if(ck(ff[0])===ck(ff[1])){rm(st.floor,ff[0]);ctx.captured.push(F,ff[0])}
-        else{st.pending={...ctx,F,opts:ff};st.phase='chooseFlip';st.last={p,played:c,flipped:F};return true}
+        else{st.pending={...ctx,F,opts:ff};st.phase='chooseFlip';st.last={p,played:c,flipped:F,captured:[...ctx.captured],floorStay:false,ev:[...ctx.ev],chooseOpts:[...ff]};return true}
       }else{ff.forEach(x=>rm(st.floor,x));ctx.captured.push(F,...ff);ctx.steal++;ctx.ev.push('뻑 먹기!')}
     }
   }
@@ -93,7 +93,7 @@ function finishTurn(st,ctx){
   if(st.floor.length===0&&ctx.captured.length&&(st.hands[0].length+st.hands[1].length)>0){ctx.steal++;ctx.ev.push('싹쓸이!')}
   let stolen=0;for(let i=0;i<ctx.steal;i++)if(stealPi(st,o,p)!==null)stolen++;
   if(stolen)ctx.ev.push(`피 ${stolen}장 뺏기`);
-  st.last={p,played:ctx.played,flipped:ctx.flipped};
+  st.last={p,played:ctx.played,flipped:ctx.flipped,captured:[...ctx.captured],floorStay:!!(ctx.placed&&!ctx.captured.includes(ctx.played)),ev:[...ctx.ev],chooseOpts:null};
   const describe=c=>`${cm(c)}월 ${sym(c)}`;
   record(st,p,`낸 패 ${describe(ctx.played)}${ctx.flipped!==null?` · 뒤집은 패 ${describe(ctx.flipped)}`:''}${ctx.ev.length?' · '+ctx.ev.join(' '):''}`);
   if(ctx.ev.length)toast(st,ctx.ev.join(' '),p);
@@ -173,7 +173,7 @@ function validState(s){try{
  if(!nonneg(s.seq)||!nonneg(s.revision)||!Number.isSafeInteger(s.round)||s.round<1||!Number.isSafeInteger(s.nagari)||s.nagari<1||!Number.isInteger(Math.log2(s.nagari)))return false;
  if(!pair(s.ready,x=>typeof x==='boolean')||!Array.isArray(s.log)||s.log.length>100||!s.log.every(e=>e&&(e.p===null||actor(e.p))&&typeof e.text==='string'&&e.text.length<=500))return false;
  if(!['play','chooseFlip','goStop','end'].includes(s.phase))return false;
- if(s.last!==null&&(!s.last||!actor(s.last.p)||!card(s.last.played)||(s.last.flipped!==null&&!card(s.last.flipped))))return false;
+ if(s.last!==null&&(!s.last||!actor(s.last.p)||!card(s.last.played)||(s.last.flipped!==null&&!card(s.last.flipped))||(s.last.captured!==undefined&&!cards(s.last.captured))||(s.last.chooseOpts!==undefined&&s.last.chooseOpts!==null&&!(Array.isArray(s.last.chooseOpts)&&s.last.chooseOpts.every(card)))))return false;
  if(s.toast!==undefined&&(!s.toast||!nonneg(s.toast.seq)||s.toast.seq>s.seq||!actor(s.toast.p)||typeof s.toast.text!=='string'||s.toast.text.length>500))return false;
  if(s.phase==='chooseFlip'){
   const p=s.pending;if(!p||p.p!==s.turn||!card(p.F)||!card(p.played)||p.flipped!==p.F||!cards(p.captured)||!(p.pair===null||cards(p.pair)&&p.pair.length===2)||!Array.isArray(p.opts)||p.opts.length!==2||!p.opts.every(c=>card(c)&&s.floor.includes(c)&&cm(c)===cm(p.F))||new Set(p.opts).size!==2||!nonneg(p.steal)||p.steal>3||!Array.isArray(p.ev)||!p.ev.every(t=>typeof t==='string'&&t.length<100))return false;

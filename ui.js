@@ -53,6 +53,7 @@ function render(v){
   const available=myTurn?[...new Set(v.hand.map(cm))].filter(m=>v.hand.filter(c=>cm(c)===m).length===3&&!(v.shakes?.[me]||[]).includes(m)):[];
   $('shakeBar').innerHTML=available.map(m=>`<button class="btn2" onclick="act({type:'shake',m:${m}})">${m}월 흔들기 (승리 시 ×2)</button>`).join('');
   renderModal(v);refreshOpenPanels(v);
+ narrateTurn(v);
   if(v.toast&&v.toast.seq>lastToast){lastToast=v.toast.seq;showToast(`${esc(v.names[v.toast.p])}: ${esc(v.toast.text)}`,v.toast.text)}
 }
 function renderModal(v){
@@ -71,7 +72,8 @@ function renderModal(v){
       h=`<h2>${win?'내가 이겼다!':esc(v.names[r.w])+' 승리'}</h2><div class="resultScore">${r.total}<small>점</small></div><div class="muted">이번 판 획득 점수</div><table>${r.items.map(x=>`<tr><td>${esc(x[0])}</td><td>${x[1]}점</td></tr>`).join('')}${r.g?`<tr><td>${r.g}고 보너스</td><td>+${Math.min(r.g,2)}점</td></tr>`:''}<tr><td><b>기본</b></td><td><b>${r.base}점</b></td></tr>${r.mults.map(m=>`<tr><td>${esc(m[0])}</td><td>x${m[1]}</td></tr>`).join('')}<tr><td><b>최종</b></td><td><b style="color:#f2c14e;font-size:20px">${r.total}점</b></td></tr></table>`;
     }
     const ready=v.ready||[false,false];
-    h+=`<div class="muted">총점 ${esc(v.names[me])} ${v.totals[me]} : ${v.totals[op]} ${esc(v.names[op])}</div><div style="margin-top:10px">${esc(v.names[me])}: ${ready[me]?'준비 완료':'준비 전'} · ${esc(v.names[op])}: ${v.mode==='bot'?'자동 준비':(ready[op]?'준비 완료':'준비 전')}</div><div class="opts"><button class="btn" ${ready[me]||blocked?'disabled style="opacity:.6;cursor:default"':''} onclick="act({type:'next'})">${ready[me]?'상대 기다리는 중':'다음 판 준비'}</button></div>`;
+    const coinLine=v.coinAward&&v.mode!=='bot'?`<div class="coin-gain" style="margin-top:8px;font-weight:850">빵코인 +${v.coinAward.amount}</div>`:'';
+    h+=`${coinLine}<div class="muted">총점 ${esc(v.names[me])} ${v.totals[me]} : ${v.totals[op]} ${esc(v.names[op])}</div><div style="margin-top:10px">${esc(v.names[me])}: ${ready[me]?'준비 완료':'준비 전'} · ${esc(v.names[op])}: ${v.mode==='bot'?'자동 준비':(ready[op]?'준비 완료':'준비 전')}</div><div class="opts"><button class="btn" ${ready[me]||blocked?'disabled style="opacity:.6;cursor:default"':''} onclick="act({type:'next'})">${ready[me]?'상대 기다리는 중':'다음 판 준비'}</button></div>`;
   }
   if(h&&blocked)h+=`<p class="connectionWarning">${pendingSend?'응답을 확인 중이에요.':'연결이 끊겨 진행을 멈췄어요.'}</p><button class="btn2" onclick="reconnectNow()">다시 연결</button>`;
   if(h)h+=`<div class="modalActions"><button class="btn2" onclick="askExit()">게임방 나가기</button><button class="btn2" onclick="copyDiagnostics()">오류 진단</button>${mode==='host'?'<button class="btn2" onclick="copyLink()">초대 링크 복사</button>':''}</div>`;
@@ -116,6 +118,124 @@ render=function(v){
  if(eligible)queuedVisual={v:{...v,caps:v.caps.map(a=>[...a]),last:v.last?{...v.last}:null},before,positions,deckRect,opRect};else if(!queuedVisual||queuedVisual.v.revision!==after.revision||queuedVisual.before.key!==after.key||!after.connected||!after.visible){queuedVisual=null;motionStats.skipped++;}
  if(queuedVisual&&!visualRAF)visualRAF=requestAnimationFrame(()=>{visualRAF=0;const q=queuedVisual;queuedVisual=null;if(q&&document.visibilityState==='visible')animateVisualTransition(q.v,q.before,q.positions,q.deckRect,q.opRect);});
 };
+const CHAR_SET=['keung','gangtu','yeongtu','nyangi','pogeun'];
+const CHAR_BASE=(location.pathname.includes('/lounge/')?'assets/characters/':'lounge/assets/characters/');const CHAR_IMG={keung:CHAR_BASE+'keung.png',gangtu:CHAR_BASE+'gangtu.png',yeongtu:CHAR_BASE+'yeongtu.png',nyangi:CHAR_BASE+'nyangi.png',pogeun:CHAR_BASE+'pogeun.png'};
+let turnPace=Number(stored(STORE_PREFIX+'turnPace',1))||1;
+let lastNarration=null,narrationTimer=0,narrationKey='';
+function turnDelay(baseMs){return Math.round(baseMs*Math.max(.8,Number(turnPace)||1));}
+function setTurnStage(title,hint,cardsHtml){
+ const t=$('turnStageTitle'),h=$('turnStageHint'),c=$('turnStageCards');
+ if(t)t.textContent=title||'';
+ if(h)h.textContent=hint||'';
+ if(c)c.innerHTML=cardsHtml||'';
+}
+function setReaction(seatIsMe,text,kind){
+ const el=$(seatIsMe?'meReact':'oppReact');
+ const seat=$(seatIsMe?'meSeat':'oppSeat');
+ if(el){el.textContent=text||'';el.dataset.kind=kind||'';}
+ if(seat){
+  seat.classList.remove('react-ear','react-hop','react-paw','react-cheer','react-clap');
+  if(kind&&motionAllowed())seat.classList.add('react-'+kind);
+ }
+}
+function pickChar(name,fallback){const n=String(name||'').toLowerCase();for(const id of CHAR_SET){if(n.includes(id.slice(0,2)))return id;}return fallback;}
+function syncSeatChrome(v){
+ if(!$('meSeat'))return;
+ const meName=v.names[v.me]||'나',oppName=v.names[1-v.me]||'상대';
+ if($('meSeatName'))$('meSeatName').textContent=meName;
+ if($('oppSeatName'))$('oppSeatName').textContent=oppName;
+ const meChar=pickChar(meName,'keung'),oppChar=pickChar(oppName,'gangtu');
+ if($('meChar'))$('meChar').src=CHAR_IMG[meChar];
+ if($('oppChar'))$('oppChar').src=CHAR_IMG[oppChar];
+ const applyRibbon=(seatEl,itemId)=>{
+  if(!seatEl)return;
+  seatEl.classList.toggle('has-ribbon',itemId==='hat-ribbon');
+ };
+ applyRibbon($('meSeat'),v.cosmetics?.me||null);
+ applyRibbon($('oppSeat'),v.cosmetics?.opp||null);
+}
+function characterReact(v,toastText){
+ const text=String(toastText||'');
+ const mine=v.last&&v.last.p===v.me;
+ if(/따닥/.test(text))setReaction(mine,'폴짝!','hop');
+ else if(/쪽/.test(text))setReaction(mine,'톡!','paw');
+ else if(/싹쓸이/.test(text))setReaction(mine,'앗!','hop');
+ else if(v.phase==='goStop'&&v.turn===v.me)setReaction(true,'고? 응원!','cheer');
+ else if(v.phase==='end'){setReaction(true,'박수','clap');setReaction(false,'박수','clap');}
+ else if(v.last)setReaction(mine,'쫑긋','ear');
+}
+function stageCards(tiles){
+ if(!tiles||!tiles.length)return '';
+ return `<div class="turn-cards">${tiles.map(([c,label,match])=>`<span class="turn-tile${match?' match':''}">${cardHTML(c)}<small>${label||''}</small></span>`).join('')}</div>`;
+}
+function buildTurnStages(v){
+ if(!v?.last)return [{title:'대기',hint:'패를 내면 턴 읽기가 시작돼요.',cards:''}];
+ const L=v.last,played=L.played,flipped=L.flipped,captured=Array.isArray(L.captured)?L.captured:[],ev=Array.isArray(L.ev)?L.ev:[];
+ const who=v.names[L.p]||'상대';
+ const playTiles=[[played,'낸 패',true]];
+ if(L.floorStay)playTiles.push([played,'바닥에 남음',false]);
+ const stages=[{title:'① 손패 내기',hint:`${who}이(가) ${cm(played)}월 패를 냈어요.`,cards:stageCards(playTiles)}];
+ if(flipped!=null){
+  const flipTiles=[[flipped,'뒤집은 패',true]];
+  if(L.chooseOpts?.length===2){
+   stages.push({title:'② 더미 뒤집기',hint:`뒤집은 패는 ${cm(flipped)}월이에요. 같은 월 두 장 중 고르세요.`,cards:stageCards(flipTiles)});
+  }else{
+   stages.push({title:'② 더미 뒤집기',hint:`뒤집은 패는 ${cm(flipped)}월이에요.`,cards:stageCards(flipTiles)});
+  }
+ }else if(L.floorStay){
+  stages.push({title:'② 바닥 확인',hint:'맞는 패가 없어 바닥에 남았어요.',cards:stageCards([[played,'바닥에 남음',true]])});
+ }else if(captured.length){
+  stages.push({title:'② 획득 진행',hint:'뒤집은 패 없이 획득이 이어졌어요.',cards:stageCards(captured.slice(0,4).map(c=>[c,`${cm(c)}월`,true]))});
+ }else{
+  stages.push({title:'② 진행 확인',hint:'이번 턴 공개 정보를 확인해요.',cards:stageCards([[played,'낸 패',true]])});
+ }
+ if(v.phase==='chooseFlip'&&(v.pending?.opts?.length===2||L.chooseOpts?.length===2)){
+  const opts=v.pending?.opts||L.chooseOpts;
+  stages.push({title:'③ 선택 대기',hint:`${cm(opts[0])}월 · ${cm(opts[1])}월 중 고르세요.`,cards:stageCards(opts.map((c,i)=>[c,i===0?'선택지 A':'선택지 B',true]))});
+ }else{
+  const takeTiles=captured.length?captured.map(c=>[c,`${cm(c)}월`,true]):[];
+  const hint=ev.length?ev.join(' '):(captured.length?`${who}이(가) 패를 가져갔어요.`:(L.floorStay?'바닥에 남긴 패예요.':'가져간 패를 확인해요.'));
+  stages.push({title:'③ 획득 확인',hint:hint,cards:stageCards(takeTiles.length?takeTiles:[[played,'확인',false]])});
+ }
+ return stages;
+}
+function clearNarration(){clearTimeout(narrationTimer);narrationTimer=0;}
+function playNarration(stages,startAt){
+ clearNarration();
+ let i=Math.max(0,startAt|0);
+ const step=()=>{
+  if(i>=stages.length)return;
+  const s=stages[i];
+  setTurnStage(s.title,s.hint,s.cards);
+  i+=1;
+  if(i<stages.length)narrationTimer=setTimeout(step,turnDelay(1000));
+ };
+ step();
+}
+function narrateTurn(v,force){
+ if(!$('turnStage'))return;
+ syncSeatChrome(v);
+ const key=[v.roomId,v.round,v.revision,v.last?.played,v.last?.flipped,v.last?.captured?.join?.('-'),v.phase].join(':');
+ if(!force&&key===narrationKey)return;
+ narrationKey=key;
+ lastNarration={v:{...v,last:v.last?{...v.last,captured:v.last.captured?[...v.last.captured]:undefined,chooseOpts:v.last.chooseOpts?[...v.last.chooseOpts]:null,ev:v.last.ev?[...v.last.ev]:[]}:null,names:[...v.names],cosmetics:v.cosmetics?{...v.cosmetics}:null},stages:buildTurnStages(v)};
+ if(!motionAllowed()){
+  const s=lastNarration.stages[lastNarration.stages.length-1];
+  setTurnStage(s.title,s.hint,s.cards);
+  characterReact(v,v.toast?.text);
+  return;
+ }
+ playNarration(lastNarration.stages,0);
+ characterReact(v,v.toast?.text);
+}
+function replayLastTurn(){if(lastNarration)playNarration(lastNarration.stages,0);}
+function bindTurnTools(){
+ const speed=$('turnSpeed');
+ if(speed){speed.value=String(turnPace);speed.onchange=()=>{turnPace=Number(speed.value)||1;persist(STORE_PREFIX+'turnPace',turnPace);};}
+ const replay=$('replayTurn');
+ if(replay)replay.onclick=()=>replayLastTurn();
+}
+bindTurnTools();
 function animateVisualTransition(v,before,positions,deckRect,opRect){
  for(let i=0;i<2;i++){const el=$(i===v.me?'meBox':'oppBox').querySelector('.sc');if(el&&score(v.caps[i]).total!==before.scores[i]){const a=el.animate([{transform:'scale(1)',color:'#e1bd72'},{transform:'scale(1.18)',color:'#fff2c6'},{transform:'scale(1)',color:'#e1bd72'}],{duration:280});a.finished.catch(()=>{});visualJobs.push(a);}}
  if(v.toast&&v.toast.seq>before.toastSeq){const text=String(v.toast.text),kind=/싹쓸이/.test(text)?'sweep':/따닥/.test(text)?'ttadak':/쪽/.test(text)?'jjok':null;if(kind){const e=document.createElement('div');e.className='fx-event';e.dataset.kind=kind;e.textContent=kind==='sweep'?'싹쓸이':kind==='ttadak'?'따닥':'쪽';document.body.append(e);const frames=kind==='sweep'?[{opacity:0,transform:'translate(-90%,-50%)'},{opacity:1,transform:'translate(-50%,-50%)',offset:.4},{opacity:0,transform:'translate(-10%,-50%)'}]:kind==='ttadak'?[{opacity:0,transform:'translate(-50%,-50%) scale(.8)'},{opacity:1,transform:'translate(-53%,-50%) scale(1.1)',offset:.3},{opacity:1,transform:'translate(-47%,-50%) scale(1)',offset:.55},{opacity:0,transform:'translate(-50%,-50%) scale(1)'}]:[{opacity:0,transform:'translate(-50%,-40%) scale(.9)'},{opacity:1,transform:'translate(-50%,-50%) scale(1)',offset:.4},{opacity:0,transform:'translate(-50%,-60%) scale(1)'}];const a=e.animate(frames,{duration:480,easing:'ease-out'});visualJobs.push(a);a.finished.catch(()=>{}).finally(()=>e.remove());}}
@@ -125,7 +245,7 @@ function animateVisualTransition(v,before,positions,deckRect,opRect){
  if(flipped!=null&&(!before.last||before.last.flipped!==flipped)){const from=deckRect?{x:deckRect.x,y:deckRect.y,width:deckRect.width,height:deckRect.height}:mid;jobs.push({c:flipped,from,to:nextPositions.get(flipped)?.r||mid,flip:true});}
  for(let i=0;i<2;i++)for(const c of v.caps[i])if(!before.caps[i].includes(c)&&!jobs.some(j=>j.c===c)){const from=positions.get(c)?.r,to=nextPositions.get(c)?.r;if(from&&to)jobs.push({c,from,to,capture:true});}
  jobs=jobs.slice(0,7);if(!jobs.length)return;motionStats.batches++;const layer=document.createElement('div');layer.className='fx-layer';layer.setAttribute('aria-hidden','true');document.body.append(layer);
- for(const j of jobs){const ghost=document.createElement('div');ghost.innerHTML=cardHTML(j.c);const e=ghost.firstElementChild;e.classList.add('fx-card');e.style.setProperty('--w',j.from.width+'px');e.style.left='0';e.style.top='0';layer.append(e);const transform=r=>'translate('+r.x+'px,'+r.y+'px) scale('+(r.width/j.from.width)+')';let frames=[{transform:transform(j.from),opacity:.98},{transform:transform(j.to),opacity:1}];if(j.via)frames.splice(1,0,{transform:transform(j.via)+' rotate(-3deg)',offset:.42,opacity:1},{transform:transform(j.via)+' scale(.96)',offset:.53,opacity:1},{transform:transform(j.via),offset:.65,opacity:1});if(j.flip)frames=[{transform:transform(j.from)+' rotateY(80deg)',opacity:.4},{transform:transform(mid)+' rotateY(0deg)',opacity:1,offset:.55},{transform:transform(mid)+' scale(.96)',opacity:1,offset:.66},{transform:transform(j.to),opacity:1}];if(j.capture)frames=[{transform:transform(j.from),offset:0,opacity:1},{transform:transform(j.from),offset:.32,opacity:1},{transform:transform(mid),offset:.6,opacity:1},{transform:transform(j.to),offset:1,opacity:1}];const target=document.querySelector('#table .card[data-id="'+j.c+'"],#meBox .card[data-id="'+j.c+'"],#oppBox .card[data-id="'+j.c+'"]');target?.classList.add('fx-pending');const a=e.animate(frames,{duration:j.flip?300:260,easing:'cubic-bezier(.2,.65,.3,1)',fill:'forwards'});visualJobs.push(a);a.finished.catch(()=>{}).finally(()=>{e.remove();target?.classList.remove('fx-pending');if(!layer.children.length)layer.remove();});}
+ for(const j of jobs){const ghost=document.createElement('div');ghost.innerHTML=cardHTML(j.c);const e=ghost.firstElementChild;e.classList.add('fx-card');e.style.setProperty('--w',j.from.width+'px');e.style.left='0';e.style.top='0';layer.append(e);const transform=r=>'translate('+r.x+'px,'+r.y+'px) scale('+(r.width/j.from.width)+')';let frames=[{transform:transform(j.from),opacity:.98},{transform:transform(j.to),opacity:1}];if(j.via)frames.splice(1,0,{transform:transform(j.via)+' rotate(-3deg)',offset:.42,opacity:1},{transform:transform(j.via)+' scale(.96)',offset:.53,opacity:1},{transform:transform(j.via),offset:.65,opacity:1});if(j.flip)frames=[{transform:transform(j.from)+' rotateY(80deg)',opacity:.4},{transform:transform(mid)+' rotateY(0deg)',opacity:1,offset:.55},{transform:transform(mid)+' scale(.96)',opacity:1,offset:.66},{transform:transform(j.to),opacity:1}];if(j.capture)frames=[{transform:transform(j.from),offset:0,opacity:1},{transform:transform(j.from),offset:.32,opacity:1},{transform:transform(mid),offset:.6,opacity:1},{transform:transform(j.to),offset:1,opacity:1}];const target=document.querySelector('#table .card[data-id="'+j.c+'"],#meBox .card[data-id="'+j.c+'"],#oppBox .card[data-id="'+j.c+'"]');target?.classList.add('fx-pending');const delay=j.flip?turnDelay(900):j.capture?turnDelay(1800):0;const a=e.animate(frames,{duration:turnDelay(j.flip?420:280),delay,easing:'cubic-bezier(.2,.65,.3,1)',fill:'forwards'});visualJobs.push(a);a.finished.catch(()=>{}).finally(()=>{e.remove();target?.classList.remove('fx-pending');if(!layer.children.length)layer.remove();});}
 };
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){stopVisuals();queuedVisual=null;visualFrame=null;}});
 

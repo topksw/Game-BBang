@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>빵빵즈 오락실 · 게임 대기실</title><link rel="stylesheet" href="lounge.css"></head><body>
-<header><div class="brand"><span class="pad" aria-hidden="true">✚<i>••</i></span> 빵빵즈 오락실</div><button id="profile" type="button">로그인</button></header>
+<header><div class="brand"><span class="pad" aria-hidden="true">✚<i>••</i></span> 빵빵즈 오락실</div><div class="header-actions"><span id="coinBalance" class="coin-balance" hidden aria-live="polite"></span><button id="profile" type="button">로그인</button></div></header>
 <main>
 <p id="apiBanner" class="note" hidden></p>
 <p id="loungeStatus" class="note" role="status"></p>
@@ -16,22 +16,32 @@
 </div></section>
 <article class="game"><div class="cards" aria-hidden="true"><img src="assets/hwatu-v07/cards/01_01.png" alt=""><img src="assets/hwatu-v07/cards/03_01.png" alt=""></div><div class="description"><span class="meta">카드 게임 · 2인</span><h2>빵빵즈 맞고</h2><p>친구를 초대하거나 컴퓨터와 연습해요.</p></div>
 <div class="actions-inline">
-<button type="button" id="play" data-game="matgo">친구 초대 방 <b aria-hidden="true">▶</b></button>
-<a id="practice" href="../index.html">혼자 연습하기</a>
+<button type="button" id="play" data-game="matgo">맞고 방 만들기</button>
+<a id="practice" href="../index.html">혼자 연습</a>
 </div></article>
 <article class="game game-omok" id="omokCard"><div class="cards omok-mark" aria-hidden="true"><span></span></div><div class="description"><span class="meta">보드 게임 · 2인</span><h2>빵빵즈 오목</h2><p id="omokDesc">같은 대기실에서 친구와 15줄 오목을 두어요.</p></div>
 <div class="actions-inline">
-<button type="button" id="playOmok" data-game="omok">친구 초대 방 <b aria-hidden="true">▶</b></button>
+<button type="button" id="playOmok" data-game="omok">오목 방 만들기</button>
 <p id="omokClosedNote" class="note omok-closed" hidden>오목 새 방은 잠시 준비 중이에요. 이미 열린 오목방은 이어갈 수 있어요.</p>
 </div></article>
 <p class="note">닉네임은 표시용이에요. 이용자 식별은 로그인 계정으로 해요. 로그인 전 초대를 열면 인증 뒤 같은 초대로 돌아와요.</p>
 <p id="regHint" class="note" hidden>계정이 없으면 운영자가 준 <b>계정 등록 초대</b>로 등록한 뒤, 게임 초대 링크를 다시 열어 주세요.</p>
-<p><a id="myRoom" class="note" hidden href="#">내 방으로 돌아가기</a></p>
+<section id="myRoomsBoard" class="my-rooms" aria-labelledby="myRoomsTitle" hidden>
+<h2 id="myRoomsTitle">내 방</h2>
+<ul id="myRoomList"></ul>
+<p id="myRoomsEmpty" class="note" hidden>이어갈 방이 없어요. 새 방을 만들거나 초대를 받아 주세요.</p>
+</section>
 <button type="button" id="invitePlay" class="invite-cta" hidden>초대받은 방 들어가기</button>
 <section class="room-board" aria-labelledby="roomsTitle">
 <h2 id="roomsTitle">공개 방 목록</h2>
+<p class="note">정보용이에요. 내 방은 위 목록의 이어하기로 들어가요.</p>
 <ul id="roomList"></ul>
 <p class="note">목록에는 초대 토큰·손패·덱 순서를 싣지 않아요.</p>
+</section>
+<section id="cosmeticShop" class="cosmetic-shop" hidden aria-labelledby="cosmeticTitle">
+<h2 id="cosmeticTitle">캐릭터 꾸미기</h2>
+<p class="note">빵코인으로 첫 장식(30개)을 살 수 있어요. 게임 전용이에요.</p>
+<ul id="cosmeticList"></ul>
 </section>
 </main>
 <dialog id="entry" aria-labelledby="entryTitle"><form id="entryForm">

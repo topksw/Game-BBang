@@ -13,11 +13,16 @@
   const omokClosedNote = document.querySelector('#omokClosedNote');
   const omokDesc = document.querySelector('#omokDesc');
   const invitePlay = document.querySelector('#invitePlay');
-  const myRoom = document.querySelector('#myRoom');
+  const myRoomsBoard = document.querySelector('#myRoomsBoard');
+  const myRoomList = document.querySelector('#myRoomList');
+  const myRoomsEmpty = document.querySelector('#myRoomsEmpty');
   const statusEl = document.querySelector('#loungeStatus');
   const roomList = document.querySelector('#roomList');
   const apiBanner = document.querySelector('#apiBanner');
   const regHint = document.querySelector('#regHint');
+  const coinBalance = document.querySelector('#coinBalance');
+  const cosmeticShop = document.querySelector('#cosmeticShop');
+  const cosmeticList = document.querySelector('#cosmeticList');
 
   const RETURN_KEY = 'bbang-lounge-return';
   const NICK_KEY = 'bbang-lounge-nickname';
@@ -42,6 +47,14 @@
 
   function gameLabel(type) {
     return GAME_LABEL[type] || type || '게임';
+  }
+
+  function roomStatusLabel(room) {
+    const status = room?.status;
+    if (status === 'waiting' || (room?.seatsFilled || 0) < 2) return '상대 기다리는 중';
+    if (status === 'ended') return '한 판 종료';
+    if (status === 'playing') return '대국 중';
+    return '이어가기';
   }
 
   function setStatus(text, kind) {
@@ -107,29 +120,150 @@
   }
 
   function renderMyRoom() {
-    if (!myRoom) return;
-    const room = me?.rooms?.[0];
-    if (room) {
-      myRoom.hidden = false;
-      myRoom.href = playHref(room);
-      myRoom.textContent = `내 ${gameLabel(room.gameType)} 방으로 돌아가기 (${room.code})`;
-    } else {
-      myRoom.hidden = true;
+    if (!myRoomsBoard || !myRoomList) return;
+    if (!me) {
+      myRoomsBoard.hidden = true;
+      myRoomList.replaceChildren();
+      if (myRoomsEmpty) myRoomsEmpty.hidden = true;
+      return;
+    }
+    myRoomsBoard.hidden = false;
+    const rooms = Array.isArray(me.rooms) ? me.rooms : [];
+    myRoomList.replaceChildren();
+    if (!rooms.length) {
+      if (myRoomsEmpty) myRoomsEmpty.hidden = false;
+      return;
+    }
+    if (myRoomsEmpty) myRoomsEmpty.hidden = true;
+    for (const room of rooms) {
+      const li = document.createElement('li');
+      li.className = 'my-room-item';
+
+      const meta = document.createElement('div');
+      meta.className = 'my-room-meta';
+      const title = document.createElement('strong');
+      title.textContent = gameLabel(room.gameType);
+      const detail = document.createElement('span');
+      detail.textContent = `${room.code || '----'} · ${roomStatusLabel(room)}`;
+      meta.append(title, detail);
+
+      const link = document.createElement('a');
+      link.href = playHref(room);
+      link.className = 'my-room-resume';
+      link.textContent = '이어하기';
+
+      li.append(meta, link);
+      myRoomList.append(li);
     }
   }
 
   function renderRooms(rooms) {
     if (!roomList) return;
+    roomList.replaceChildren();
     if (!rooms?.length) {
-      roomList.innerHTML = '<p class="note">열린 공개 방이 없어요. 친구를 초대하면 방이 생겨요.</p>';
+      const empty = document.createElement('p');
+      empty.className = 'note';
+      empty.textContent = '열린 공개 방이 없어요. 친구를 초대하면 방이 생겨요.';
+      roomList.append(empty);
       return;
     }
-    roomList.innerHTML = rooms
-      .map(
-        (r) =>
-          `<li><span>${gameLabel(r.gameType)} · ${r.code} · ${r.status} · ${r.seatsFilled}/2 · ${r.round || 0}판</span></li>`,
-      )
-      .join('');
+    const mine = new Set((me?.rooms || []).map((r) => r.id));
+    for (const r of rooms) {
+      const li = document.createElement('li');
+      if (mine.has(r.id)) li.className = 'room-mine';
+      const span = document.createElement('span');
+      const owned = mine.has(r.id) ? ' · 내 방(이어하기)' : '';
+      span.textContent = `${gameLabel(r.gameType)} · ${r.code} · ${r.status} · ${r.seatsFilled}/2 · ${r.round || 0}판${owned}`;
+      li.append(span);
+      roomList.append(li);
+    }
+  }
+
+  function renderCoins(wallet) {
+    if (!coinBalance) return;
+    if (!me || !wallet) {
+      coinBalance.hidden = true;
+      coinBalance.textContent = '';
+      return;
+    }
+    coinBalance.hidden = false;
+    coinBalance.textContent = `빵코인 ${wallet.balance ?? 0}`;
+  }
+
+  function renderCosmetics(wallet) {
+    if (!cosmeticShop || !cosmeticList) return;
+    if (!me || !wallet) {
+      cosmeticShop.hidden = true;
+      cosmeticList.replaceChildren();
+      return;
+    }
+    cosmeticShop.hidden = false;
+    cosmeticList.replaceChildren();
+    const items = wallet.catalog || [];
+    for (const item of items) {
+      const li = document.createElement('li');
+      li.className = 'cosmetic-item';
+      const meta = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = item.name;
+      const detail = document.createElement('span');
+      detail.className = 'note';
+      detail.textContent = item.owned ? '보유 중' : `${item.price} 빵코인`;
+      meta.append(title, detail);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (item.owned) {
+        btn.textContent = item.equipped ? '착용 중' : '착용';
+        btn.disabled = !!item.equipped;
+        btn.addEventListener('click', () => equipCosmetic(item.id));
+      } else {
+        btn.textContent = '구매';
+        btn.disabled = (wallet.balance || 0) < item.price;
+        btn.addEventListener('click', () => buyCosmetic(item.id));
+      }
+      li.append(meta, btn);
+      cosmeticList.append(li);
+    }
+  }
+
+  async function refreshWallet() {
+    if (!me) {
+      renderCoins(null);
+      renderCosmetics(null);
+      return null;
+    }
+    const { res, body } = await api('/wallet');
+    if (!res.ok) {
+      renderCoins({ balance: 0, catalog: [] });
+      renderCosmetics({ balance: 0, catalog: [] });
+      return null;
+    }
+    renderCoins(body);
+    renderCosmetics(body);
+    return body;
+  }
+
+  async function buyCosmetic(id) {
+    const { res, body } = await api('/wallet/buy', {
+      method: 'POST',
+      body: JSON.stringify({ itemId: id }),
+    });
+    if (!res.ok) {
+      setStatus(body?.message || '구매하지 못했어요.', 'error');
+      await refreshWallet();
+      return;
+    }
+    setStatus(`${body.itemName || '장식'}을 샀어요.`);
+    await refreshWallet();
+  }
+
+  async function equipCosmetic(id) {
+    const { res } = await api('/wallet/equip', {
+      method: 'POST',
+      body: JSON.stringify({ itemId: id }),
+    });
+    if (!res.ok) setStatus('착용하지 못했어요.', 'error');
+    await refreshWallet();
   }
 
   function applyAuthMode(mode) {
@@ -172,6 +306,8 @@
       me = null;
       renderProfile();
       renderMyRoom();
+      renderCoins(null);
+      renderCosmetics(null);
       return null;
     }
     me = body;
@@ -181,6 +317,7 @@
     } catch {}
     renderProfile();
     renderMyRoom();
+    await refreshWallet();
     return me;
   }
 
@@ -261,6 +398,8 @@
     me = null;
     renderProfile();
     renderMyRoom();
+    renderCoins(null);
+    renderCosmetics(null);
     setStatus('로그아웃했어요.');
   }
 

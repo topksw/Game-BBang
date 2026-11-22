@@ -7,8 +7,9 @@
 <title>빵빵즈 오락실 · 맞고 방</title>
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../style.css?v=1.0.0-beta.5.1">
+<link rel="stylesheet" href="game-chrome.css">
 </head>
-<body>
+<body class="lounge-chrome">
 <div id="updateNotice" role="status"></div>
 <div id="storageNotice" role="alert"></div>
 <div id="globalNotice" role="status" aria-live="polite"></div>
@@ -17,9 +18,9 @@
   <p class="build">서버 권위 맞고 · <span id="versionLabel"></span></p>
   <div class="panel" id="hostPanel">
     <div id="hostWait" style="display:none">
-      <div class="muted">상대에게 초대 링크를 둘끼리만 공유해줘</div>
+      <div class="muted">친구를 초대하면 함께 맞고요.</div>
       <div class="code" id="hostCode">----</div>
-      <div class="row"><button class="btn2" style="flex:1" onclick="copyLink()">초대 링크 복사</button><button class="btn2" onclick="shareInvite()">초대 공유</button></div>
+      <div class="row"><button class="btn" style="flex:1" onclick="inviteFriend()">친구 초대</button></div>
       <div class="muted" id="hostMsg" style="margin-top:8px;text-align:center">상대 접속 기다리는 중...</div>
     </div>
   </div>
@@ -32,10 +33,17 @@
   <div class="top"><span id="topL"></span><span id="conn"></span></div>
   <div id="saveStatus" role="status" class="muted"></div>
   <div class="exitRow"><button class="btn2" style="font-size:12px;padding:5px 9px" onclick="askExit()">대기실로 나가기</button></div>
+  <div class="char-seat" id="oppSeat"><img id="oppChar" alt="" src="assets/characters/gangtu.png"><span id="oppSeatName">상대</span><span class="react" id="oppReact"></span></div>
   <div class="player" id="oppBox"></div>
   <div id="table"></div>
+  <div id="turnStage" role="status" aria-live="polite"><strong id="turnStageTitle">턴 읽기</strong><span id="turnStageHint">패를 내면 낸 패 → 뒤집은 패 → 획득 순서로 보여 줘요.</span><div id="turnStageCards" class="turn-stage-cards"></div></div>
+  <div class="turn-tools">
+    <label>속도 <select id="turnSpeed"><option value="1">보통</option><option value="1.6">천천히</option></select></label>
+    <button type="button" class="btn2" id="replayTurn">마지막 턴 다시 보기</button>
+  </div>
   <div id="lastPlay" aria-label="마지막 차례"></div>
   <div class="player" id="meBox"></div>
+  <div class="char-seat" id="meSeat"><img id="meChar" alt="" src="assets/characters/keung.png"><span id="meSeatName">나</span><span class="react" id="meReact"></span></div>
   <div id="connectionHelp" hidden class="panel"><b>연결을 확인 중이에요.</b><p id="recoveryStatus" role="status"></p><button class="btn2" onclick="reconnectNow()">다시 연결</button></div>
   <div id="status" role="status" aria-live="polite"></div>
   <div id="shakeBar" class="row" style="justify-content:center;flex-wrap:wrap"></div>
@@ -49,7 +57,7 @@
       <button class="btn2" id="effectsButton" aria-pressed="true" onclick="toggleEffects()">효과 끄기</button>
       <button class="btn2" id="soundButton" aria-pressed="false" onclick="toggleSound()">소리 켜기</button>
       <button class="btn2" onclick="copyDiagnostics()">오류 진단</button>
-      <button class="btn2" onclick="shareInvite()" id="inGameShare">초대 공유</button>
+      <button class="btn2" onclick="inviteFriend()" id="inGameShare" hidden>친구 초대</button>
     </div>
   </details>
   <details id="history"><summary>이번 판 진행 기록 <span id="historyCount"></span></summary><div id="historyList" aria-live="polite"></div></details>
